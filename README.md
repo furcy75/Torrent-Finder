@@ -96,7 +96,7 @@ flowchart LR
 
 All sources search the **entire catalog** (Movies, TV Series, Anime, Music, Books, Software, Games...) and can be toggled individually in **⚙️ Settings**:
 - **11 Built-in Indexers**: **Knaben** (multi-tracker: 1337x, TPB, TGx, RuTracker, Nyaa...), **APIBay** (with full NFO), **TorrentCSV**, **YTS** (multi-mirror), **EZTV**, **BitSearch**, **Nyaa**, **SubsPlease**, **SolidTorrents**, **LimeTorrents**, **Internet Archive**.
-- **🌐 Custom Websites Extractor (Built-in)**: add any website directly in **⚙️ Settings** using its normal search URL with `{query}` (`{query_plus}`, `{query_dash}`). Supports smart HTML/RSS/JSON auto-extraction, optional Cardigann-style CSS selectors, optional 2-step detail page following, live **Test** button, and **JSON Import / Export** — pure HTTP, zero browser, zero ads.
+- **🌐 Custom Websites Extractor (Built-in)**: enter any website in **⚙️ Settings** and click **Auto-analyze** to automatically discover its search bar (`{query}`), magnet/`.torrent` links (1-step or 2-step detail pages), and multi-page pagination (1–5 pages via `{page}` or auto-detected *Next* link). Also supports optional CSS selectors, live **Test** button, and **JSON Import / Export** — pure HTTP, zero browser, zero ads.
 - **🔌 Optional Torznab**: connect **Jackett** or **Prowlarr** (full catalog).
 
 ---

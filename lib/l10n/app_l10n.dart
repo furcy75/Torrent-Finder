@@ -68,11 +68,23 @@ class AppL10n {
     return value;
   }
 
-  /// v2.1.x additions & full-catalog wording overrides across all 6 languages.
+  /// v2.2.0 additions & full-catalog wording overrides across all 6 languages.
   static const Map<String, Map<String, String>> _extraStrings = {
     'en': {
       'sort_date_desc': 'Sort: Date ↓ (newest)',
       'sort_date_asc': 'Sort: Date ↑ (oldest)',
+      'custom_site_analyze': 'Auto-analyze',
+      'custom_site_analyzing': 'Analyzing...',
+      'custom_site_max_pages': 'Max pages',
+      'custom_site_next_sel': 'Next page selector (optional, e.g. a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Search URL detected ({format}) • {count} torrent(s) • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ Search URL detected ({format}) but 0 torrents on sample query. Try another test query or CSS selectors.',
+      'custom_site_mode_1step': '1-step',
+      'custom_site_mode_2step': '2-step (detail pages)',
+      'custom_site_paging_detected': ' • Pagination detected',
+      'custom_site_test_pages': ' ({pages} page(s))',
       'app_subtitle': 'Standalone • Full Catalog • Sandbox Active',
       'torrent_section_subtitle':
           'Full-catalog search (movies, series, anime, music, books, software, games...). Pick a title above or type freely below.',
@@ -82,10 +94,10 @@ class AppL10n {
       'settings_sources_section': '🔎 11 Built-in Indexers (Full catalog • ad-free / zero JS)',
       'settings_custom_sites_section': '🌐 Custom Websites (HTML / CSS / RSS / JSON)',
       'settings_custom_sites_hint':
-          'Add any website using its normal search URL with {query} (also supports {query_plus} or {query_dash}). Pure HTTP extraction — zero browser, zero ads.',
+          'Enter any website address and click "Auto-analyze" to detect its search bar, pagination ({page}), and magnet links — or enter a search URL with {query}. Pure HTTP, zero ads.',
       'custom_site_name': 'Site name (e.g. MyTracker)',
-      'custom_site_url_label': 'Search URL template with {query}',
-      'custom_site_url_hint': 'https://example.org/search?q={query}',
+      'custom_site_url_label': 'Website URL or search template with {query} / {page}',
+      'custom_site_url_hint': 'https://example.org or https://example.org/search?q={query}',
       'custom_site_2step': 'Follow detail pages (2-step mode)',
       'custom_site_2step_sub':
           'Enable if magnet / .torrent links only appear on each result\'s page',
@@ -115,6 +127,18 @@ class AppL10n {
     'fr': {
       'sort_date_desc': 'Tri : Date ↓ (récent)',
       'sort_date_asc': 'Tri : Date ↑ (ancien)',
+      'custom_site_analyze': 'Analyser',
+      'custom_site_analyzing': 'Analyse...',
+      'custom_site_max_pages': 'Pages max',
+      'custom_site_next_sel': 'Sélecteur « Page suivante » (ex : a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Recherche détectée ({format}) • {count} torrent(s) • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ URL de recherche détectée ({format}) mais 0 torrent sur le mot-clé test. Essayez un autre mot-clé ou des sélecteurs CSS.',
+      'custom_site_mode_1step': '1 étape',
+      'custom_site_mode_2step': '2 étapes (fiches détail)',
+      'custom_site_paging_detected': ' • Pagination détectée',
+      'custom_site_test_pages': ' ({pages} page(s))',
       'app_subtitle': 'Autonome • Tout le catalogue • Bac à sable actif',
       'torrent_section_subtitle':
           'Recherche dans tout le catalogue (films, séries, animés, musique, livres, logiciels, jeux...). Cliquez sur un titre ci-dessus ou saisissez librement.',
@@ -124,10 +148,10 @@ class AppL10n {
       'settings_sources_section': '🔎 11 sources intégrées (Tout le catalogue • sans pub / zéro JS)',
       'settings_custom_sites_section': '🌐 Sites web personnalisés (HTML / CSS / RSS / JSON)',
       'settings_custom_sites_hint':
-          'Ajoutez n\'importe quel site via son URL de recherche normale avec {query} (supporte aussi {query_plus} et {query_dash}). Extraction HTTP pure — sans navigateur ni pub.',
+          'Saisissez l\'adresse d\'un site puis cliquez sur « Analyser » pour détecter sa recherche, sa pagination ({page}) et ses liens magnets — ou saisissez une URL avec {query}. Extraction HTTP pure, sans pub.',
       'custom_site_name': 'Nom du site (ex : MonSite)',
-      'custom_site_url_label': 'URL de recherche avec {query}',
-      'custom_site_url_hint': 'https://exemple.org/search?q={query}',
+      'custom_site_url_label': 'Adresse du site ou URL avec {query} / {page}',
+      'custom_site_url_hint': 'https://exemple.org ou https://exemple.org/search?q={query}',
       'custom_site_2step': 'Suivre les pages de détail (mode 2 étapes)',
       'custom_site_2step_sub':
           'À activer si le lien magnet / .torrent n\'est présent que sur la fiche du résultat',
@@ -157,6 +181,18 @@ class AppL10n {
     'es': {
       'sort_date_desc': 'Orden: Fecha ↓ (reciente)',
       'sort_date_asc': 'Orden: Fecha ↑ (antiguo)',
+      'custom_site_analyze': 'Analizar',
+      'custom_site_analyzing': 'Analizando...',
+      'custom_site_max_pages': 'Páginas máx.',
+      'custom_site_next_sel': 'Selector «Página siguiente» (ej.: a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Búsqueda detectada ({format}) • {count} torrent(s) • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ URL de búsqueda detectada ({format}) pero 0 torrents en la prueba. Prueba otra búsqueda o selectores CSS.',
+      'custom_site_mode_1step': '1 paso',
+      'custom_site_mode_2step': '2 pasos (páginas detalle)',
+      'custom_site_paging_detected': ' • Paginación detectada',
+      'custom_site_test_pages': ' ({pages} página(s))',
       'app_subtitle': 'Autónomo • Catálogo completo • Sandbox Activo',
       'torrent_section_subtitle':
           'Búsqueda en todo el catálogo (películas, series, anime, música, libros, software, juegos...). Elige un título arriba o escribe libremente.',
@@ -166,10 +202,10 @@ class AppL10n {
       'settings_sources_section': '🔎 11 fuentes integradas (Catálogo completo • sin anuncios / cero JS)',
       'settings_custom_sites_section': '🌐 Sitios web personalizados (HTML / CSS / RSS / JSON)',
       'settings_custom_sites_hint':
-          'Añade cualquier sitio usando su URL de búsqueda normal con {query} (también admite {query_plus} y {query_dash}). Extracción HTTP pura sin navegador ni anuncios.',
+          'Añade cualquier sitio y pulsa «Analizar» para detectar su búsqueda, paginación ({page}) y enlaces magnet — o usa una URL con {query}. Extracción HTTP pura sin anuncios.',
       'custom_site_name': 'Nombre del sitio (ej.: MiSitio)',
-      'custom_site_url_label': 'URL de búsqueda con {query}',
-      'custom_site_url_hint': 'https://ejemplo.org/search?q={query}',
+      'custom_site_url_label': 'URL del sitio o plantilla con {query} / {page}',
+      'custom_site_url_hint': 'https://ejemplo.org o https://ejemplo.org/search?q={query}',
       'custom_site_2step': 'Seguir páginas de detalle (modo 2 pasos)',
       'custom_site_2step_sub':
           'Actívalo si el enlace magnet / .torrent solo aparece dentro de cada ficha',
@@ -199,6 +235,18 @@ class AppL10n {
     'de': {
       'sort_date_desc': 'Sortierung: Datum ↓ (neu)',
       'sort_date_asc': 'Sortierung: Datum ↑ (alt)',
+      'custom_site_analyze': 'Analysieren',
+      'custom_site_analyzing': 'Analysiere...',
+      'custom_site_max_pages': 'Max. Seiten',
+      'custom_site_next_sel': '„Nächste Seite“-Selektor (z. B. a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Suche erkannt ({format}) • {count} Torrent(s) • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ Such-URL erkannt ({format}), aber 0 Torrents beim Test. Versuchen Sie einen anderen Suchbegriff oder CSS-Selektoren.',
+      'custom_site_mode_1step': '1-Schritt',
+      'custom_site_mode_2step': '2-Schritt (Detailseiten)',
+      'custom_site_paging_detected': ' • Mehrseiten-Navigation erkannt',
+      'custom_site_test_pages': ' ({pages} Seite(n))',
       'app_subtitle': 'Autark • Gesamtkatalog • Sandbox Aktiv',
       'torrent_section_subtitle':
           'Gesamtkatalog-Suche (Filme, Serien, Anime, Musik, Bücher, Software, Spiele...). Wählen Sie oben einen Titel oder tippen Sie frei.',
@@ -208,10 +256,10 @@ class AppL10n {
       'settings_sources_section': '🔎 11 integrierte Quellen (Gesamtkatalog • werbefrei / kein JS)',
       'settings_custom_sites_section': '🌐 Eigene Websites (HTML / CSS / RSS / JSON)',
       'settings_custom_sites_hint':
-          'Fügen Sie jede Website über ihre normale Such-URL mit {query} hinzu (auch {query_plus} und {query_dash}). Reine HTTP-Extraktion ohne Browser oder Werbung.',
+          'Website-Adresse eingeben und auf „Analysieren“ klicken, um Suche, Seitenwechsel ({page}) und Magnet-Links automatisch zu erkennen — oder Such-URL mit {query} eingeben.',
       'custom_site_name': 'Websitename (z. B. MeineSeite)',
-      'custom_site_url_label': 'Such-URL-Vorlage mit {query}',
-      'custom_site_url_hint': 'https://beispiel.org/search?q={query}',
+      'custom_site_url_label': 'Website-URL oder Vorlage mit {query} / {page}',
+      'custom_site_url_hint': 'https://beispiel.org oder https://beispiel.org/search?q={query}',
       'custom_site_2step': 'Detailseiten folgen (2-Schritt-Modus)',
       'custom_site_2step_sub':
           'Aktivieren, wenn Magnet- / .torrent-Links erst auf der Detailseite erscheinen',
@@ -241,6 +289,18 @@ class AppL10n {
     'nl': {
       'sort_date_desc': 'Sorteren: Datum ↓ (nieuw)',
       'sort_date_asc': 'Sorteren: Datum ↑ (oud)',
+      'custom_site_analyze': 'Analyseren',
+      'custom_site_analyzing': 'Analyseren...',
+      'custom_site_max_pages': 'Max. pagina\'s',
+      'custom_site_next_sel': 'Volgende-pagina-selector (bijv. a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Zoek-URL gevonden ({format}) • {count} torrent(s) • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ Zoek-URL gevonden ({format}) maar 0 torrents op de testterm. Probeer een andere term of CSS-selectors.',
+      'custom_site_mode_1step': '1-staps',
+      'custom_site_mode_2step': '2-staps (detailpagina\'s)',
+      'custom_site_paging_detected': ' • Paginering gedetecteerd',
+      'custom_site_test_pages': ' ({pages} pagina(\'s))',
       'app_subtitle': 'Zelfstandig • Volledige catalogus • Sandbox Actief',
       'torrent_section_subtitle':
           'Zoeken in de volledige catalogus (films, series, anime, muziek, boeken, software, games...). Kies een titel hierboven of typ vrijuit.',
@@ -250,10 +310,10 @@ class AppL10n {
       'settings_sources_section': '🔎 11 ingebouwde bronnen (Volledige catalogus • reclamevrij / geen JS)',
       'settings_custom_sites_section': '🌐 Aangepaste websites (HTML / CSS / RSS / JSON)',
       'settings_custom_sites_hint':
-          'Voeg elke website toe via de normale zoek-URL met {query} (ook {query_plus} en {query_dash}). Pure HTTP-extractie zonder browser of advertenties.',
+          'Voer een website in en klik op «Analyseren» om zoeken, paginering ({page}) en magnet-links automatisch te vinden — of gebruik een URL met {query}.',
       'custom_site_name': 'Sitenaam (bijv. MijnSite)',
-      'custom_site_url_label': 'Zoek-URL-sjabloon met {query}',
-      'custom_site_url_hint': 'https://voorbeeld.org/search?q={query}',
+      'custom_site_url_label': 'Website-URL of sjabloon met {query} / {page}',
+      'custom_site_url_hint': 'https://voorbeeld.org of https://voorbeeld.org/search?q={query}',
       'custom_site_2step': 'Detailpagina\'s volgen (2-stapsmodus)',
       'custom_site_2step_sub':
           'Inschakelen als magnet- / .torrent-links pas op de detailpagina staan',
@@ -283,6 +343,18 @@ class AppL10n {
     'it': {
       'sort_date_desc': 'Ordina: Data ↓ (recenti)',
       'sort_date_asc': 'Ordina: Data ↑ (meno recenti)',
+      'custom_site_analyze': 'Analizza',
+      'custom_site_analyzing': 'Analisi...',
+      'custom_site_max_pages': 'Pagine max',
+      'custom_site_next_sel': 'Selettore «Pagina successiva» (es. a[rel="next"])',
+      'custom_site_analyze_ok':
+          '✅ Ricerca rilevata ({format}) • {count} torrent • {mode}{paging}',
+      'custom_site_analyze_empty':
+          '⚠️ URL di ricerca rilevato ({format}) ma 0 torrent nel test. Prova un\'altra parola chiave o selettori CSS.',
+      'custom_site_mode_1step': '1 fase',
+      'custom_site_mode_2step': '2 fasi (pagine dettaglio)',
+      'custom_site_paging_detected': ' • Paginazione rilevata',
+      'custom_site_test_pages': ' ({pages} pagina/e)',
       'app_subtitle': 'Autonomo • Catalogo completo • Sandbox Attiva',
       'torrent_section_subtitle':
           'Ricerca nell\'intero catalogo (film, serie, anime, musica, libri, software, giochi...). Scegli un titolo sopra o scrivi liberamente.',

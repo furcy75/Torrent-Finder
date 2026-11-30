@@ -334,4 +334,222 @@ void main() {
       expect(ReleaseParser.parsePublishedDate(null), isNull);
     });
   });
+
+  group('Multi-page pagination & automatic site analyzer', () {
+    const hashA = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const hashB = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+    const hashC = 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
+
+    test('expands {page} and {page0} placeholders in buildSearchUri', () {
+      expect(
+        CustomSiteService.buildSearchUri(
+          'https://example.org/search/{query}/{page}/',
+          'ubuntu',
+          page: 3,
+        ).toString(),
+        equals('https://example.org/search/ubuntu/3/'),
+      );
+      expect(
+        CustomSiteService.buildSearchUri(
+          'https://example.org/s?q={query}&p={page0}',
+          'ubuntu',
+          page: 2,
+        ).toString(),
+        equals('https://example.org/s?q=ubuntu&p=1'),
+      );
+    });
+
+    test('detects next page links via rel="next", text label, and custom CSS selector', () {
+      const cfg = CustomSiteConfig(
+        id: 'p1',
+        name: 'Site',
+        searchUrlTemplate: 'https://site.example/search?q={query}',
+      );
+      final base = Uri.parse('https://site.example/search?q=ubuntu');
+
+      expect(
+        CustomSiteService.findNextPageUri(
+          cfg,
+          base,
+          '<html><body><a rel="next" href="/search?q=ubuntu&page=2">Next</a></body></html>',
+          currentPage: 1,
+        ).toString(),
+        equals('https://site.example/search?q=ubuntu&page=2'),
+      );
+      expect(
+        CustomSiteService.findNextPageUri(
+          cfg,
+          base,
+          '<html><body><div class="pager"><a href="/search?q=ubuntu&page=2">Suivant »</a></div></body></html>',
+          currentPage: 1,
+        ).toString(),
+        equals('https://site.example/search?q=ubuntu&page=2'),
+      );
+      expect(
+        CustomSiteService.findNextPageUri(
+          cfg.copyWith(nextPageSelector: 'a.go-next'),
+          base,
+          '<html><body><a class="go-next" href="/p/2">More</a></body></html>',
+          currentPage: 1,
+        ).toString(),
+        equals('https://site.example/p/2'),
+      );
+    });
+
+    test('crawls multiple pages and deduplicates results across pages', () async {
+      const page1Html = '''
+      <html><body>
+        <table>
+          <tr>
+            <td><a href="/t/1">Ubuntu.Page1.ISO</a></td>
+            <td><a href="magnet:?xt=urn:btih:$hashA">M</a></td>
+            <td><time datetime="2025-11-15">2025-11-15</time></td>
+            <td>2.0 GB</td>
+            <td class="seeders">100</td>
+          </tr>
+        </table>
+        <a rel="next" href="/search?q=ubuntu&page=2">Next</a>
+      </body></html>
+      ''';
+      const page2Html = '''
+      <html><body>
+        <table>
+          <tr>
+            <td><a href="/t/1">Ubuntu.Page1.ISO</a></td>
+            <td><a href="magnet:?xt=urn:btih:$hashA">M</a></td>
+            <td>2.0 GB</td>
+            <td class="seeders">100</td>
+          </tr>
+          <tr>
+            <td><a href="/t/2">Ubuntu.Page2.ISO</a></td>
+            <td><a href="magnet:?xt=urn:btih:$hashB">M</a></td>
+            <td>3.1 GB</td>
+            <td class="seeders">55</td>
+          </tr>
+        </table>
+        <a rel="next" href="/search?q=ubuntu&page=3">Next</a>
+      </body></html>
+      ''';
+      const page3Html = '''
+      <html><body>
+        <table>
+          <tr>
+            <td><a href="/t/3">Ubuntu.Page3.ISO</a></td>
+            <td><a href="magnet:?xt=urn:btih:$hashC">M</a></td>
+            <td>1.5 GB</td>
+            <td class="seeders">20</td>
+          </tr>
+        </table>
+      </body></html>
+      ''';
+
+      const cfg = CustomSiteConfig(
+        id: 'mp',
+        name: 'MultiPageSite',
+        searchUrlTemplate: 'https://multi.example/search?q={query}',
+        maxPages: 3,
+      );
+
+      final visited = <String>[];
+      final res = await service.testSite(
+        cfg,
+        testQuery: 'ubuntu',
+        pageFetcher: (uri) async {
+          visited.add(uri.toString());
+          if (uri.queryParameters['page'] == '2') {
+            return (statusCode: 200, body: page2Html, contentType: 'text/html');
+          }
+          if (uri.queryParameters['page'] == '3') {
+            return (statusCode: 200, body: page3Html, contentType: 'text/html');
+          }
+          return (statusCode: 200, body: page1Html, contentType: 'text/html');
+        },
+      );
+
+      expect(res.error, isNull);
+      expect(res.pagesFetched, equals(3));
+      expect(res.nextPageDetected, isTrue);
+      expect(visited.length, equals(3));
+      expect(res.results.length, equals(3));
+      expect(res.results[0].publishedAt, equals('2025-11-15'));
+      expect(res.results.map((r) => r.infoHash), containsAll([hashA, hashB, hashC]));
+    });
+
+    test('discoverSearchTemplateFromHtml finds search <form> and preserves hidden params', () {
+      const homeHtml = '''
+      <html>
+        <head><title>OpenMirror - Free Torrents</title></head>
+        <body>
+          <form action="/find" method="get">
+            <input type="hidden" name="cat" value="all" />
+            <input type="search" name="s" placeholder="Search torrents..." />
+          </form>
+        </body>
+      </html>
+      ''';
+
+      final res = CustomSiteService.discoverSearchTemplateFromHtml(
+        Uri.parse('https://openmirror.example/'),
+        homeHtml,
+      );
+      expect(res.siteName, equals('OpenMirror'));
+      expect(res.template, equals('https://openmirror.example/find?cat=all&s={query}'));
+    });
+
+    test('analyzeWebsite auto-detects search form, 2-step detail magnet, and pagination', () async {
+      const homeHtml = '''
+      <html>
+        <head><title>DeepIndex</title></head>
+        <body>
+          <form action="/search" method="get">
+            <input type="text" name="q" placeholder="Search..." />
+          </form>
+        </body>
+      </html>
+      ''';
+      const searchHtml = '''
+      <html><body>
+        <table>
+          <tr>
+            <td><a href="/torrent/ubuntu-24.html">Ubuntu.24.04.LTS</a></td>
+            <td>4.2 GB</td>
+            <td class="seeds">220</td>
+          </tr>
+        </table>
+        <a rel="next" href="/search?q=ubuntu&page=2">Next</a>
+      </body></html>
+      ''';
+      const detailHtml = '''
+      <html><body>
+        <h1>Ubuntu.24.04.LTS</h1>
+        <a href="magnet:?xt=urn:btih:$hashA&dn=Ubuntu">Magnet</a>
+      </body></html>
+      ''';
+
+      final analysis = await service.analyzeWebsite(
+        'deepindex.example',
+        sampleQuery: 'ubuntu',
+        pageFetcher: (uri) async {
+          if (uri.path == '/search') {
+            return (statusCode: 200, body: searchHtml, contentType: 'text/html');
+          }
+          return (statusCode: 200, body: homeHtml, contentType: 'text/html');
+        },
+        detailFetcher: (uri) async => detailHtml,
+      );
+
+      expect(analysis.error, isNull);
+      expect(analysis.detectedFormat, equals('HTML'));
+      expect(analysis.sampleCount, equals(1));
+      expect(analysis.usedTwoStep, isTrue);
+      expect(analysis.hasPagination, isTrue);
+      expect(analysis.suggestedConfig?.name, equals('DeepIndex'));
+      expect(
+        analysis.suggestedConfig?.searchUrlTemplate,
+        equals('https://deepindex.example/search?q={query}'),
+      );
+      expect(analysis.suggestedConfig?.followDetailPages, isTrue);
+      expect(analysis.suggestedConfig?.maxPages, equals(3));
+    });
+  });
 }

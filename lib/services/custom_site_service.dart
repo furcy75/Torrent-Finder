@@ -8,31 +8,62 @@ import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:xml/xml.dart';
 
+typedef HttpPageResponse = ({int statusCode, String body, String contentType});
+typedef HttpPageFetcher = Future<HttpPageResponse> Function(Uri uri);
+
 class CustomSiteTestResult {
   const CustomSiteTestResult({
     required this.results,
     this.httpStatus,
+    this.pagesFetched = 0,
+    this.nextPageDetected = false,
     this.error,
   });
 
   final List<TorrentResult> results;
   final int? httpStatus;
+  final int pagesFetched;
+  final bool nextPageDetected;
   final String? error;
 }
 
-/// Pure-HTTP generic torrent search extractor for user-configured websites.
+class SiteAnalysisResult {
+  const SiteAnalysisResult({
+    this.suggestedConfig,
+    this.detectedFormat = '',
+    this.previewTitles = const [],
+    this.sampleCount = 0,
+    this.hasPagination = false,
+    this.usedTwoStep = false,
+    this.error,
+  });
+
+  final CustomSiteConfig? suggestedConfig;
+  final String detectedFormat;
+  final List<String> previewTitles;
+  final int sampleCount;
+  final bool hasPagination;
+  final bool usedTwoStep;
+  final String? error;
+}
+
+/// Pure-HTTP generic torrent search extractor & site analyzer for user-configured websites.
 ///
 /// Works like Cardigann / qBittorrent search plugins without executing any
 /// browser engine or JavaScript:
-/// - Supports `{query}`, `{query_plus}`, and `{query_dash}` URL placeholders
+/// - Auto-analyzes a website's `<form>` search bar, RSS/JSON endpoints, magnet/detail links,
+///   and multi-page pagination
+/// - Supports `{query}`, `{query_plus}`, `{query_dash}`, `{page}`, `{page0}` placeholders
+/// - Supports multi-page crawling (1–5 pages) via `{page}` OR auto-detected "Next page" link
 /// - Auto-detects RSS/Atom XML, JSON APIs, and standard HTML result lists/tables
-/// - Supports optional CSS selectors (`row`, `title`, `link`, `size`, `seeders`)
+/// - Supports optional CSS selectors (`row`, `title`, `link`, `size`, `seeders`, `nextPage`)
 /// - Supports optional 2-step extraction (`followDetailPages`) for sites where
 ///   magnet or `.torrent` links are only present on the detail page.
 /// - Respects anti-bot / CAPTCHA pages (never attempts to bypass them).
 class CustomSiteService {
   static const Duration _timeout = Duration(seconds: 12);
   static const int _maxDetailPages = 8;
+  static const int _maxAllowedPages = 5;
   static const Map<String, String> _headers = {
     'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -55,28 +86,32 @@ class CustomSiteService {
     return 'magnet:?xt=urn:btih:$cleanHash&dn=$dn$tr';
   }
 
-  /// Expands `{query}`, `{query_plus}`, `{query_dash}` in [template].
-  /// If no placeholder is present, appends `?q=<encoded>` (or `&q=<encoded>`).
-  static Uri? buildSearchUri(String template, String query) {
+  /// Expands `{query}`, `{query_plus}`, `{query_dash}`, `{page}`, `{page0}` in [template].
+  /// If no query placeholder is present, appends `?q=<encoded>` (or `&q=<encoded>`).
+  static Uri? buildSearchUri(String template, String query, {int page = 1}) {
     final cleanTemplate = template.trim();
     final cleanQuery = query.trim();
     if (cleanTemplate.isEmpty || cleanQuery.isEmpty) return null;
 
+    final safePage = page < 1 ? 1 : page;
     final encoded = Uri.encodeComponent(cleanQuery);
     final plus = Uri.encodeQueryComponent(cleanQuery);
     final dash = Uri.encodeComponent(cleanQuery.replaceAll(RegExp(r'\s+'), '-'));
 
-    String built;
-    if (cleanTemplate.contains('{query}') ||
-        cleanTemplate.contains('{query_plus}') ||
-        cleanTemplate.contains('{query_dash}')) {
-      built = cleanTemplate
+    String built = cleanTemplate
+        .replaceAll('{page}', '$safePage')
+        .replaceAll('{page0}', '${safePage - 1}');
+
+    if (built.contains('{query}') ||
+        built.contains('{query_plus}') ||
+        built.contains('{query_dash}')) {
+      built = built
           .replaceAll('{query}', encoded)
           .replaceAll('{query_plus}', plus)
           .replaceAll('{query_dash}', dash);
     } else {
-      final sep = cleanTemplate.contains('?') ? '&' : '?';
-      built = '$cleanTemplate${sep}q=$plus';
+      final sep = built.contains('?') ? '&' : '?';
+      built = '$built${sep}q=$plus';
     }
 
     final uri = Uri.tryParse(built);
@@ -84,6 +119,18 @@ class CustomSiteService {
       return null;
     }
     return uri;
+  }
+
+  static bool hasPagePlaceholder(String template) =>
+      template.contains('{page}') || template.contains('{page0}');
+
+  Future<HttpPageResponse> _defaultPageFetcher(Uri uri) async {
+    final resp = await http.get(uri, headers: _headers).timeout(_timeout);
+    return (
+      statusCode: resp.statusCode,
+      body: resp.body,
+      contentType: resp.headers['content-type'] ?? '',
+    );
   }
 
   Future<List<TorrentResult>> searchSite(
@@ -97,46 +144,540 @@ class CustomSiteService {
     return res.results;
   }
 
+  /// Executes a 1-to-N page search on [config] and returns results + pagination metadata.
+  /// Accepts optional [pageFetcher] / [detailFetcher] overrides for offline unit tests.
   Future<CustomSiteTestResult> testSite(
     CustomSiteConfig config, {
     String testQuery = 'ubuntu',
+    HttpPageFetcher? pageFetcher,
+    Future<String?> Function(Uri detailUri)? detailFetcher,
   }) async {
-    final uri = buildSearchUri(config.searchUrlTemplate, testQuery);
-    if (uri == null) {
+    final firstUri = buildSearchUri(config.searchUrlTemplate, testQuery, page: 1);
+    if (firstUri == null) {
       return const CustomSiteTestResult(
         results: [],
         error: 'Invalid search URL template (must start with http:// or https://).',
       );
     }
 
-    try {
-      final resp = await http.get(uri, headers: _headers).timeout(_timeout);
+    final fetcher = pageFetcher ?? _defaultPageFetcher;
+    final maxPages = config.maxPages.clamp(1, _maxAllowedPages);
+    final usesPageTemplate = hasPagePlaceholder(config.searchUrlTemplate);
+
+    final allResults = <TorrentResult>[];
+    final seenKeys = <String>{};
+    final visitedPages = <String>{};
+
+    Uri? currentUri = firstUri;
+    int? firstStatus;
+    var pagesFetched = 0;
+    var nextPageDetected = usesPageTemplate;
+
+    for (var page = 1; page <= maxPages && currentUri != null; page++) {
+      if (!visitedPages.add(currentUri.toString())) break;
+
+      HttpPageResponse resp;
+      try {
+        resp = await fetcher(currentUri);
+      } catch (e) {
+        if (page == 1) {
+          return CustomSiteTestResult(results: const [], error: '$e');
+        }
+        break;
+      }
+
+      firstStatus ??= resp.statusCode;
+
       if (resp.statusCode == 403 || resp.statusCode == 503) {
-        return CustomSiteTestResult(
-          results: const [],
-          httpStatus: resp.statusCode,
-          error: 'HTTP ${resp.statusCode} (site blocked or anti-bot protected).',
-        );
+        if (page == 1) {
+          return CustomSiteTestResult(
+            results: const [],
+            httpStatus: resp.statusCode,
+            error: 'HTTP ${resp.statusCode} (site blocked or anti-bot protected).',
+          );
+        }
+        break;
       }
       if (resp.statusCode >= 400) {
-        return CustomSiteTestResult(
-          results: const [],
-          httpStatus: resp.statusCode,
-          error: 'HTTP ${resp.statusCode}',
+        if (page == 1) {
+          return CustomSiteTestResult(
+            results: const [],
+            httpStatus: resp.statusCode,
+            error: 'HTTP ${resp.statusCode}',
+          );
+        }
+        break;
+      }
+
+      pagesFetched++;
+      final pageResults = await extractFromResponse(
+        config: config,
+        pageUri: currentUri,
+        body: resp.body,
+        contentType: resp.contentType,
+        detailFetcher: detailFetcher,
+      );
+
+      var addedThisPage = 0;
+      for (final item in pageResults) {
+        final key = (item.infoHash ?? item.torrentUrl ?? item.title).toLowerCase();
+        if (seenKeys.add(key)) {
+          allResults.add(item);
+          addedThisPage++;
+        }
+      }
+
+      // Check for next page link on HTML responses
+      Uri? nextUri;
+      if (usesPageTemplate) {
+        nextUri = buildSearchUri(config.searchUrlTemplate, testQuery, page: page + 1);
+      } else {
+        nextUri = findNextPageUri(
+          config,
+          currentUri,
+          resp.body,
+          currentPage: page,
+        );
+        if (nextUri != null) {
+          nextPageDetected = true;
+        }
+      }
+
+      if (page > 1 && addedThisPage == 0) break;
+      currentUri = nextUri;
+    }
+
+    return CustomSiteTestResult(
+      results: allResults,
+      httpStatus: firstStatus,
+      pagesFetched: pagesFetched,
+      nextPageDetected: nextPageDetected,
+    );
+  }
+
+  /// Automatically inspects a website URL (homepage or search URL) to discover:
+  /// 1. Its search URL template (`{query}`),
+  /// 2. Whether magnets / `.torrent` links are 1-step or require 2-step detail pages,
+  /// 3. Whether multi-page pagination is available (`next` link or `{page}`).
+  Future<SiteAnalysisResult> analyzeWebsite(
+    String rawUrl, {
+    String sampleQuery = 'ubuntu',
+    String? preferredName,
+    HttpPageFetcher? pageFetcher,
+    Future<String?> Function(Uri detailUri)? detailFetcher,
+  }) async {
+    var normalized = rawUrl.trim();
+    if (normalized.isEmpty) {
+      return const SiteAnalysisResult(
+        error: 'Enter a website URL (e.g. https://example.org).',
+      );
+    }
+    if (!normalized.startsWith('http://') && !normalized.startsWith('https://')) {
+      normalized = 'https://$normalized';
+    }
+
+    final fetcher = pageFetcher ?? _defaultPageFetcher;
+    final cleanSample = sampleQuery.trim().isNotEmpty ? sampleQuery.trim() : 'ubuntu';
+    String searchTemplate;
+    String detectedName = (preferredName ?? '').trim();
+
+    if (normalized.contains('{query}') ||
+        normalized.contains('{query_plus}') ||
+        normalized.contains('{query_dash}')) {
+      final probeUri = buildSearchUri(normalized, cleanSample, page: 1);
+      if (probeUri == null) {
+        return const SiteAnalysisResult(
+          error: 'Invalid URL format (must be http:// or https://).',
+        );
+      }
+      searchTemplate = normalized;
+      if (detectedName.isEmpty) {
+        detectedName = _humanizeHost(probeUri.host);
+      }
+    } else {
+      final homeUri = Uri.tryParse(normalized);
+      if (homeUri == null ||
+          (homeUri.scheme != 'http' && homeUri.scheme != 'https') ||
+          homeUri.host.isEmpty) {
+        return const SiteAnalysisResult(
+          error: 'Invalid URL format (must be http:// or https://).',
         );
       }
 
-      final body = resp.body;
-      final results = await extractFromResponse(
-        config: config,
-        pageUri: uri,
-        body: body,
-        contentType: resp.headers['content-type'] ?? '',
-      );
-      return CustomSiteTestResult(results: results, httpStatus: resp.statusCode);
-    } catch (e) {
-      return CustomSiteTestResult(results: const [], error: '$e');
+      HttpPageResponse homeResp;
+      try {
+        homeResp = await fetcher(homeUri);
+      } catch (e) {
+        return SiteAnalysisResult(error: '$e');
+      }
+
+      if (homeResp.statusCode == 403 || homeResp.statusCode == 503) {
+        return SiteAnalysisResult(
+          error: 'HTTP ${homeResp.statusCode} (site blocked or anti-bot protected).',
+        );
+      }
+      if (homeResp.statusCode >= 400) {
+        return SiteAnalysisResult(error: 'HTTP ${homeResp.statusCode}');
+      }
+
+      final discovered = discoverSearchTemplateFromHtml(homeUri, homeResp.body);
+      searchTemplate = discovered.template;
+      if (detectedName.isEmpty) {
+        detectedName = discovered.siteName.isNotEmpty
+            ? discovered.siteName
+            : _humanizeHost(homeUri.host);
+      }
     }
+
+    // Step 2: Test the discovered template (1-step first)
+    var candidate = CustomSiteConfig(
+      id: 'cs_${DateTime.now().microsecondsSinceEpoch}',
+      name: detectedName,
+      searchUrlTemplate: searchTemplate,
+      followDetailPages: false,
+      maxPages: 1,
+    );
+
+    final firstUri = buildSearchUri(searchTemplate, cleanSample, page: 1);
+    if (firstUri == null) {
+      return const SiteAnalysisResult(error: 'Could not build a valid search URL.');
+    }
+
+    HttpPageResponse searchResp;
+    try {
+      searchResp = await fetcher(firstUri);
+    } catch (e) {
+      return SiteAnalysisResult(
+        suggestedConfig: candidate,
+        error: '$e',
+      );
+    }
+
+    if (searchResp.statusCode == 403 || searchResp.statusCode == 503) {
+      return SiteAnalysisResult(
+        suggestedConfig: candidate,
+        error: 'HTTP ${searchResp.statusCode} (site blocked or anti-bot protected).',
+      );
+    }
+    if (searchResp.statusCode >= 400) {
+      return SiteAnalysisResult(
+        suggestedConfig: candidate,
+        error: 'HTTP ${searchResp.statusCode}',
+      );
+    }
+
+    final format = _detectResponseFormat(searchResp.body, searchResp.contentType);
+    final hasPagination = hasPagePlaceholder(searchTemplate) ||
+        (format == 'HTML' &&
+            findNextPageUri(candidate, firstUri, searchResp.body, currentPage: 1) != null);
+
+    // 1-step extraction attempt
+    var extracted = await extractFromResponse(
+      config: candidate,
+      pageUri: firstUri,
+      body: searchResp.body,
+      contentType: searchResp.contentType,
+      detailFetcher: detailFetcher,
+    );
+
+    var usedTwoStep = false;
+    if (extracted.isEmpty && format == 'HTML') {
+      final twoStepConfig = candidate.copyWith(followDetailPages: true);
+      final twoStepResults = await extractFromResponse(
+        config: twoStepConfig,
+        pageUri: firstUri,
+        body: searchResp.body,
+        contentType: searchResp.contentType,
+        detailFetcher: detailFetcher,
+      );
+      if (twoStepResults.isNotEmpty) {
+        extracted = twoStepResults;
+        candidate = twoStepConfig;
+        usedTwoStep = true;
+      }
+    }
+
+    if (hasPagination) {
+      candidate = candidate.copyWith(maxPages: 3);
+    }
+
+    return SiteAnalysisResult(
+      suggestedConfig: candidate,
+      detectedFormat: format,
+      sampleCount: extracted.length,
+      previewTitles: extracted
+          .take(3)
+          .map((r) => '• ${r.title} (${r.sizeHuman}, ▲${r.seeders})')
+          .toList(),
+      hasPagination: hasPagination,
+      usedTwoStep: usedTwoStep,
+    );
+  }
+
+  /// Pure HTML analyzer that discovers a site's search URL template from `<form>` tags,
+  /// existing query parameters, or RSS search links.
+  static ({String siteName, String template}) discoverSearchTemplateFromHtml(
+    Uri pageUri,
+    String htmlBody,
+  ) {
+    final doc = html_parser.parse(htmlBody);
+    final rawTitle = doc.querySelector('title')?.text.trim() ?? '';
+    final cleanTitle = rawTitle
+        .split(RegExp(r'\s*[-|–—:]\s*'))
+        .first
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final siteName = (cleanTitle.length >= 2 && cleanTitle.length <= 28)
+        ? cleanTitle
+        : _humanizeHost(pageUri.host);
+
+    // 1. If the user already pasted a search URL with a known search param, templatize it!
+    const knownParams = {
+      'q',
+      's',
+      'search',
+      'query',
+      'keyword',
+      'keywords',
+      'k',
+      'term',
+      'text',
+      'find',
+      'word',
+    };
+    if (pageUri.queryParameters.isNotEmpty) {
+      for (final entry in pageUri.queryParameters.entries) {
+        if (knownParams.contains(entry.key.toLowerCase())) {
+          final rebuilt = _buildTemplateFromAction(
+            baseUri: pageUri,
+            action: pageUri.path.isEmpty ? '/' : pageUri.path,
+            queryParamName: entry.key,
+            extraParams: Map.fromEntries(
+              pageUri.queryParameters.entries.where((e) => e.key != entry.key),
+            ),
+          );
+          return (siteName: siteName, template: rebuilt);
+        }
+      }
+    }
+
+    // 2. Inspect <form> elements (prefer GET forms with search input)
+    String? bestTemplate;
+    var bestScore = -1;
+
+    for (final form in doc.querySelectorAll('form')) {
+      final method = (form.attributes['method'] ?? 'get').trim().toLowerCase();
+      if (method == 'post') continue;
+
+      final action = (form.attributes['action'] ?? '').trim();
+      final inputs = form.querySelectorAll('input');
+
+      dom.Element? queryInput;
+      var score = 0;
+
+      for (final input in inputs) {
+        final type = (input.attributes['type'] ?? 'text').trim().toLowerCase();
+        if (type != 'text' && type != 'search' && type.isNotEmpty) continue;
+        final name = (input.attributes['name'] ?? '').trim();
+        if (name.isEmpty) continue;
+
+        final lowName = name.toLowerCase();
+        final placeholder = (input.attributes['placeholder'] ?? '').toLowerCase();
+        final idAttr = (input.attributes['id'] ?? '').toLowerCase();
+        final aria = (input.attributes['aria-label'] ?? '').toLowerCase();
+        final hints = '$placeholder $idAttr $aria';
+
+        var inputScore = 1;
+        if (type == 'search') inputScore += 5;
+        if (knownParams.contains(lowName)) inputScore += 6;
+        if (RegExp(r'search|cherch|recherch|find|buscar|suche|zoek|cerca|torrent')
+            .hasMatch(hints)) {
+          inputScore += 4;
+        }
+        if (action.toLowerCase().contains('search') ||
+            action.toLowerCase().contains('find') ||
+            action.toLowerCase().contains('torrent')) {
+          inputScore += 3;
+        }
+
+        if (inputScore > score) {
+          score = inputScore;
+          queryInput = input;
+        }
+      }
+
+      if (queryInput != null && score > bestScore) {
+        final qName = queryInput.attributes['name']!.trim();
+        final extra = <String, String>{};
+        for (final hidden in form.querySelectorAll('input[type="hidden"]')) {
+          final hName = (hidden.attributes['name'] ?? '').trim();
+          final hVal = (hidden.attributes['value'] ?? '').trim();
+          if (hName.isNotEmpty && hName != qName && hVal.isNotEmpty) {
+            extra[hName] = hVal;
+          }
+        }
+        bestScore = score;
+        bestTemplate = _buildTemplateFromAction(
+          baseUri: pageUri,
+          action: action,
+          queryParamName: qName,
+          extraParams: extra,
+        );
+      }
+    }
+
+    if (bestTemplate != null) {
+      return (siteName: siteName, template: bestTemplate);
+    }
+
+    // 3. Fallback: RSS alternate link if it includes a search parameter
+    for (final link in doc.querySelectorAll('link[rel="alternate"][href]')) {
+      final type = (link.attributes['type'] ?? '').toLowerCase();
+      final href = (link.attributes['href'] ?? '').trim();
+      if (type.contains('rss') || type.contains('xml')) {
+        final resolved = _resolveUrl(pageUri, href);
+        if (resolved != null) {
+          final sep = resolved.contains('?') ? '&' : '?';
+          return (siteName: siteName, template: '$resolved${sep}q={query}');
+        }
+      }
+    }
+
+    // 4. Generic fallback on the site's origin
+    final origin = '${pageUri.scheme}://${pageUri.authority}';
+    return (siteName: siteName, template: '$origin/search?q={query}');
+  }
+
+  static String _buildTemplateFromAction({
+    required Uri baseUri,
+    required String action,
+    required String queryParamName,
+    Map<String, String> extraParams = const {},
+  }) {
+    final target = action.isEmpty ? baseUri : baseUri.resolve(action);
+    final baseNoQuery = target.replace(queryParameters: {}).toString().replaceAll(RegExp(r'\?$'), '');
+
+    final parts = <String>[];
+    for (final e in target.queryParameters.entries) {
+      if (e.key == queryParamName) continue;
+      parts.add('${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}');
+    }
+    for (final e in extraParams.entries) {
+      if (e.key == queryParamName || target.queryParameters.containsKey(e.key)) continue;
+      parts.add('${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}');
+    }
+    parts.add('${Uri.encodeQueryComponent(queryParamName)}={query}');
+    return '$baseNoQuery?${parts.join('&')}';
+  }
+
+  static String _humanizeHost(String host) {
+    final clean = host.replaceFirst(RegExp(r'^www\.'), '').split('.').first;
+    if (clean.isEmpty) return 'CustomSite';
+    return clean[0].toUpperCase() + clean.substring(1);
+  }
+
+  static String _detectResponseFormat(String body, String contentType) {
+    final trimmed = body.trimLeft();
+    final ct = contentType.toLowerCase();
+    if (ct.contains('json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return 'JSON';
+    }
+    if (ct.contains('xml') ||
+        trimmed.startsWith('<?xml') ||
+        trimmed.startsWith('<rss') ||
+        trimmed.startsWith('<feed')) {
+      return 'RSS/XML';
+    }
+    return 'HTML';
+  }
+
+  /// Detects the "Next page" URL from a listing page for multi-page crawling.
+  static Uri? findNextPageUri(
+    CustomSiteConfig config,
+    Uri pageUri,
+    String htmlBody, {
+    int currentPage = 1,
+  }) {
+    final trimmed = htmlBody.trimLeft();
+    if (trimmed.isEmpty || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return null;
+    }
+
+    final doc = html_parser.parse(htmlBody);
+    final nextPageNum = currentPage + 1;
+
+    Uri? validateCandidate(String? rawHref) {
+      if (rawHref == null) return null;
+      final resolvedStr = _resolveUrl(pageUri, rawHref);
+      if (resolvedStr == null) return null;
+      final uri = Uri.tryParse(resolvedStr);
+      if (uri == null || uri.host != pageUri.host) return null;
+      if (uri.toString() == pageUri.toString()) return null;
+      return uri;
+    }
+
+    // 1. Explicit CSS selector provided by the user
+    if (config.nextPageSelector.isNotEmpty) {
+      final matches = _safeQueryAll(doc, config.nextPageSelector);
+      for (final el in matches) {
+        final cand = validateCandidate(el.attributes['href']);
+        if (cand != null) return cand;
+      }
+      return null;
+    }
+
+    // 2. Standard semantic rel="next" (<link> or <a>)
+    for (final el in doc.querySelectorAll('a[rel="next"], link[rel="next"]')) {
+      final cand = validateCandidate(el.attributes['href']);
+      if (cand != null) return cand;
+    }
+
+    // 3. Anchor with "next" / "suivant" class, aria-label, title, or label text
+    final nextLabelRe = RegExp(
+      r'^(next|suivant|siguiente|weiter|volgende|avanti|page\s*suivante|next\s*page)(\s*[>»›→])?$|^[»›→]$',
+      caseSensitive: false,
+    );
+    final nextAttrRe = RegExp(r'\b(next|suivant|siguiente|weiter|volgende|avanti)\b', caseSensitive: false);
+
+    for (final a in doc.querySelectorAll('a[href]')) {
+      final cls = (a.attributes['class'] ?? '').toLowerCase();
+      if (cls.contains('disabled') || cls.contains('prev')) continue;
+      final aria = (a.attributes['aria-label'] ?? '').trim();
+      final title = (a.attributes['title'] ?? '').trim();
+      final text = a.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+      if (nextLabelRe.hasMatch(text) ||
+          nextAttrRe.hasMatch(cls) ||
+          nextAttrRe.hasMatch(aria) ||
+          nextAttrRe.hasMatch(title)) {
+        final cand = validateCandidate(a.attributes['href']);
+        if (cand != null) return cand;
+      }
+    }
+
+    // 4. Numbered pagination link for `currentPage + 1` inside a pagination container
+    for (final container
+        in doc.querySelectorAll('nav, [class*="pag"], [id*="pag"], ul.pages, div.pages')) {
+      for (final a in container.querySelectorAll('a[href]')) {
+        final text = a.text.trim();
+        if (text == '$nextPageNum') {
+          final cand = validateCandidate(a.attributes['href']);
+          if (cand != null) return cand;
+        }
+      }
+    }
+
+    // 5. Fallback: URL query param `page=<N>` or `p=<N>` matching `nextPageNum`
+    for (final a in doc.querySelectorAll('a[href]')) {
+      final cand = validateCandidate(a.attributes['href']);
+      if (cand == null) continue;
+      final pVal = cand.queryParameters['page'] ?? cand.queryParameters['p'];
+      if (pVal == '$nextPageNum' && cand.path == pageUri.path) {
+        return cand;
+      }
+    }
+
+    return null;
   }
 
   /// Pure parser entry point (also directly unit-testable without network!).
@@ -186,6 +727,7 @@ class CustomSiteService {
           fallbackTitle: entry.$2,
           fallbackSize: entry.$3,
           fallbackSeeders: entry.$4,
+          fallbackDate: entry.$5,
           htmlBody: html,
         );
       }),
@@ -332,6 +874,8 @@ class CustomSiteService {
       seeders = _guessSeedersFromRow(row);
     }
 
+    final publishedAt = _guessDateFromRow(row);
+
     return _buildResult(
       siteName: config.name,
       title: title,
@@ -341,16 +885,17 @@ class CustomSiteService {
       infoHash: infoHash,
       torrentUrl: torrentUrl,
       magnetUrl: magnet,
+      publishedAt: publishedAt,
     );
   }
 
-  List<(Uri, String, int, int)> _extractCandidateDetailLinks(
+  List<(Uri, String, int, int, String?)> _extractCandidateDetailLinks(
     CustomSiteConfig config,
     Uri pageUri,
     String htmlBody,
   ) {
     final doc = html_parser.parse(htmlBody);
-    final out = <(Uri, String, int, int)>[];
+    final out = <(Uri, String, int, int, String?)>[];
     final seen = <String>{};
 
     final rows = config.rowSelector.isNotEmpty
@@ -400,8 +945,9 @@ class CustomSiteService {
                 ) ??
                 0)
           : _guessSeedersFromRow(row);
+      final date = _guessDateFromRow(row);
 
-      out.add((resolvedUri, title, sizeBytes, seeders));
+      out.add((resolvedUri, title, sizeBytes, seeders, date));
       if (out.length >= _maxDetailPages) break;
     }
 
@@ -414,6 +960,7 @@ class CustomSiteService {
     required String fallbackTitle,
     required int fallbackSize,
     required int fallbackSeeders,
+    String? fallbackDate,
     required String htmlBody,
   }) {
     final doc = html_parser.parse(htmlBody);
@@ -449,6 +996,9 @@ class CustomSiteService {
     magnet ??= (infoHash != null ? buildMagnet(infoHash, title) : null);
 
     final sizeBytes = fallbackSize > 0 ? fallbackSize : parseHumanSizeToBytes(doc.body?.text ?? '');
+    final detailDate = fallbackDate ??
+        doc.querySelector('time')?.attributes['datetime']?.trim() ??
+        doc.querySelector('time')?.text.trim();
 
     return _buildResult(
       siteName: config.name,
@@ -459,6 +1009,7 @@ class CustomSiteService {
       infoHash: infoHash,
       torrentUrl: torrentUrl,
       magnetUrl: magnet,
+      publishedAt: detailDate,
     );
   }
 
@@ -656,12 +1207,10 @@ class CustomSiteService {
   }
 
   static String _guessTitleFromRow(dom.Element row, String? magnet) {
-    // 1. Heading inside the row
     for (final h in row.querySelectorAll('h1, h2, h3, h4, h5')) {
       final t = h.text.trim();
       if (t.length >= 3) return t;
     }
-    // 2. Longest non-magnet, non-action link text
     String best = '';
     for (final a in row.querySelectorAll('a')) {
       final href = (a.attributes['href'] ?? '').trim();
@@ -673,17 +1222,14 @@ class CustomSiteService {
     }
     if (best.isNotEmpty) return best;
 
-    // 3. Fallback to `dn=` display name inside magnet URI
     return _extractDnFromMagnet(magnet) ?? '';
   }
 
   static int _guessSeedersFromRow(dom.Element row) {
-    // Look for elements explicitly tagged with seed/seeder class
     for (final el in row.querySelectorAll('[class*="seed"], [class*="green"]')) {
       final n = int.tryParse(el.text.replaceAll(RegExp(r'[^0-9]'), ''));
       if (n != null && n < 1000000) return n;
     }
-    // In standard torrent tables, numeric cells near the end often hold seeders
     final cells = row.querySelectorAll('td');
     if (cells.length >= 4) {
       for (var i = cells.length - 1; i >= 2; i--) {
@@ -694,6 +1240,34 @@ class CustomSiteService {
       }
     }
     return 0;
+  }
+
+  static String? _guessDateFromRow(dom.Element row) {
+    final timeEl = row.querySelector('time');
+    if (timeEl != null) {
+      final dtAttr = (timeEl.attributes['datetime'] ?? '').trim();
+      if (dtAttr.isNotEmpty && ReleaseParser.parsePublishedDate(dtAttr) != null) {
+        return dtAttr;
+      }
+      final tText = timeEl.text.trim();
+      if (tText.isNotEmpty && ReleaseParser.parsePublishedDate(tText) != null) {
+        return tText;
+      }
+    }
+    for (final cell in row.querySelectorAll('td, [class*="date"], [class*="time"], [class*="age"]')) {
+      final txt = cell.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (txt.isEmpty || txt.length > 35) continue;
+      if (RegExp(r'^\d+$').hasMatch(txt)) continue;
+      if (RegExp(r'\b(TB|GB|MB|KB|To|Go|Mo|Ko|GiB|MiB)\b', caseSensitive: false).hasMatch(txt)) {
+        continue;
+      }
+      if (RegExp(r'(\d{4}[-/]\d{1,2}[-/]\d{1,2}|[A-Za-z]{3}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3}\s+\d{4}|\b\d+\s*(?:d|day|days|h|hour|hours|w|week|weeks|mo|month|months|y|year|years)\b)',
+              caseSensitive: false)
+          .hasMatch(txt)) {
+        if (ReleaseParser.parsePublishedDate(txt) != null) return txt;
+      }
+    }
+    return null;
   }
 
   static List<dom.Element> _safeQueryAll(dom.Document doc, String selector) {

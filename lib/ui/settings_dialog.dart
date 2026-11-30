@@ -32,6 +32,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   // Custom website extractor controllers
   final _csNameCtrl = TextEditingController();
   final _csUrlCtrl = TextEditingController();
+  final _csNextPageCtrl = TextEditingController();
   final _csRowCtrl = TextEditingController();
   final _csTitleCtrl = TextEditingController();
   final _csLinkCtrl = TextEditingController();
@@ -40,7 +41,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
   final _csTestQueryCtrl = TextEditingController(text: 'ubuntu');
 
   bool _csFollowDetailPages = false;
+  int _csMaxPages = 1;
   bool _testingCustomSite = false;
+  bool _analyzingCustomSite = false;
   String? _csTestFeedback;
   List<String> _csTestPreview = const [];
   bool _csTestIsError = false;
@@ -58,6 +61,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
     _tzKeyCtrl.dispose();
     _csNameCtrl.dispose();
     _csUrlCtrl.dispose();
+    _csNextPageCtrl.dispose();
     _csRowCtrl.dispose();
     _csTitleCtrl.dispose();
     _csLinkCtrl.dispose();
@@ -102,6 +106,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
       name: name,
       searchUrlTemplate: url,
       followDetailPages: _csFollowDetailPages,
+      maxPages: _csMaxPages,
+      nextPageSelector: _csNextPageCtrl.text.trim(),
       rowSelector: _csRowCtrl.text.trim(),
       titleSelector: _csTitleCtrl.text.trim(),
       linkSelector: _csLinkCtrl.text.trim(),
@@ -125,15 +131,84 @@ class _SettingsDialogState extends State<SettingsDialog> {
       _draft = _draft.copyWith(customSites: [..._draft.customSites, cfg]);
       _csNameCtrl.clear();
       _csUrlCtrl.clear();
+      _csNextPageCtrl.clear();
       _csRowCtrl.clear();
       _csTitleCtrl.clear();
       _csLinkCtrl.clear();
       _csSizeCtrl.clear();
       _csSeedersCtrl.clear();
       _csFollowDetailPages = false;
+      _csMaxPages = 1;
       _csTestFeedback = null;
       _csTestPreview = const [];
       _csTestIsError = false;
+    });
+  }
+
+  Future<void> _analyzeCustomSite() async {
+    final l10n = AppL10n.of(context);
+    final rawUrl = _csUrlCtrl.text.trim();
+    if (rawUrl.isEmpty) {
+      setState(() {
+        _csTestIsError = true;
+        _csTestFeedback = l10n.t('custom_site_invalid_url');
+        _csTestPreview = const [];
+      });
+      return;
+    }
+
+    final sampleQuery = _csTestQueryCtrl.text.trim().isNotEmpty
+        ? _csTestQueryCtrl.text.trim()
+        : 'ubuntu';
+
+    setState(() {
+      _analyzingCustomSite = true;
+      _csTestFeedback = null;
+      _csTestPreview = const [];
+      _csTestIsError = false;
+    });
+
+    final analysis = await _customSiteService.analyzeWebsite(
+      rawUrl,
+      sampleQuery: sampleQuery,
+      preferredName: _csNameCtrl.text.trim(),
+    );
+    if (!mounted) return;
+
+    final suggested = analysis.suggestedConfig;
+    setState(() {
+      _analyzingCustomSite = false;
+      if (suggested != null) {
+        if (_csNameCtrl.text.trim().isEmpty) {
+          _csNameCtrl.text = suggested.name;
+        }
+        _csUrlCtrl.text = suggested.searchUrlTemplate;
+        _csFollowDetailPages = suggested.followDetailPages;
+        _csMaxPages = suggested.maxPages;
+      }
+
+      if (analysis.error != null) {
+        _csTestIsError = true;
+        _csTestFeedback = analysis.error;
+        _csTestPreview = const [];
+      } else if (analysis.sampleCount == 0) {
+        _csTestIsError = true;
+        _csTestFeedback = l10n.t('custom_site_analyze_empty', {
+          'format': analysis.detectedFormat.isNotEmpty ? analysis.detectedFormat : 'HTML',
+        });
+        _csTestPreview = const [];
+      } else {
+        _csTestIsError = false;
+        _csTestFeedback = l10n.t('custom_site_analyze_ok', {
+          'format': analysis.detectedFormat,
+          'count': '${analysis.sampleCount}',
+          'mode': analysis.usedTwoStep
+              ? l10n.t('custom_site_mode_2step')
+              : l10n.t('custom_site_mode_1step'),
+          'paging': analysis.hasPagination ? l10n.t('custom_site_paging_detected') : '',
+        });
+        _csTestPreview = analysis.previewTitles;
+      }
     });
   }
 
@@ -179,11 +254,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
         _csTestPreview = const [];
       });
     } else {
+      final pagesNote = res.pagesFetched > 1
+          ? l10n.t('custom_site_test_pages', {'pages': '${res.pagesFetched}'})
+          : '';
       setState(() {
         _testingCustomSite = false;
         _csTestIsError = false;
         _csTestFeedback =
-            '${cfg.name}: ${l10n.t('custom_site_test_ok', {'count': '${res.results.length}'})}';
+            '${cfg.name}: ${l10n.t('custom_site_test_ok', {'count': '${res.results.length}'})}$pagesNote';
         _csTestPreview = res.results
             .take(3)
             .map((r) => '• ${r.title} (${r.sizeHuman}, ▲${r.seeders})')
@@ -257,16 +335,28 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
+  Widget _miniBadge(String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 10, color: fg)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
     final seedrAccounts = widget.storage.seedrAccounts;
+    final busy = _testingCustomSite || _analyzingCustomSite;
 
     return AlertDialog(
       backgroundColor: const Color(0xFF111C33),
       title: Text(l10n.t('settings_title')),
       content: SizedBox(
-        width: 580,
+        width: 590,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,7 +511,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               const Divider(),
 
-              // 4. Custom Websites Extractor (Cardigann / qBittorrent-plugin style)
+              // 4. Custom Websites Extractor (Auto-Analyze + Multi-Page + CSS + 2-Step)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -438,13 +528,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       TextButton.icon(
                         onPressed: _importCustomSites,
                         icon: const Icon(Icons.file_download_outlined, size: 16),
-                        label: Text(l10n.t('custom_site_import'), style: const TextStyle(fontSize: 12)),
+                        label: Text(
+                          l10n.t('custom_site_import'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ),
                       if (_draft.customSites.isNotEmpty)
                         TextButton.icon(
                           onPressed: _exportCustomSites,
                           icon: const Icon(Icons.file_upload_outlined, size: 16),
-                          label: Text(l10n.t('custom_site_export'), style: const TextStyle(fontSize: 12)),
+                          label: Text(
+                            l10n.t('custom_site_export'),
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         ),
                     ],
                   ),
@@ -481,18 +577,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
+                      if (site.maxPages > 1) ...[
+                        const SizedBox(width: 6),
+                        _miniBadge(
+                          '${site.maxPages}p',
+                          const Color(0xFF14532D),
+                          const Color(0xFF86EFAC),
+                        ),
+                      ],
                       if (site.followDetailPages) ...[
                         const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0C4A6E),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            l10n.t('custom_site_2step_badge'),
-                            style: const TextStyle(fontSize: 10, color: Color(0xFF7DD3FC)),
-                          ),
+                        _miniBadge(
+                          l10n.t('custom_site_2step_badge'),
+                          const Color(0xFF0C4A6E),
+                          const Color(0xFF7DD3FC),
                         ),
                       ],
                     ],
@@ -509,7 +607,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       IconButton(
                         tooltip: l10n.t('custom_site_test'),
                         icon: const Icon(Icons.play_arrow_outlined, size: 19),
-                        onPressed: _testingCustomSite ? null : () => _testCustomSite(existing: site),
+                        onPressed: busy ? null : () => _testCustomSite(existing: site),
                       ),
                       IconButton(
                         tooltip: l10n.t('delete'),
@@ -536,14 +634,57 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
               ),
               const SizedBox(height: 6),
-              TextField(
-                key: const Key('custom_site_url_field'),
-                controller: _csUrlCtrl,
-                decoration: InputDecoration(
-                  labelText: l10n.t('custom_site_url_label'),
-                  hintText: l10n.t('custom_site_url_hint'),
-                  isDense: true,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('custom_site_url_field'),
+                      controller: _csUrlCtrl,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('custom_site_url_label'),
+                        hintText: l10n.t('custom_site_url_hint'),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    key: const Key('analyze_custom_site_btn'),
+                    onPressed: busy ? null : _analyzeCustomSite,
+                    icon: _analyzingCustomSite
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_fix_high, size: 17),
+                    label: Text(
+                      _analyzingCustomSite
+                          ? l10n.t('custom_site_analyzing')
+                          : l10n.t('custom_site_analyze'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    '${l10n.t('custom_site_max_pages')}:',
+                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                  ),
+                  for (final p in [1, 2, 3, 4, 5])
+                    ChoiceChip(
+                      label: Text('$p', style: const TextStyle(fontSize: 12)),
+                      selected: _csMaxPages == p,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setState(() => _csMaxPages = p),
+                    ),
+                ],
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -564,6 +705,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                 ),
                 children: [
+                  TextField(
+                    controller: _csNextPageCtrl,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('custom_site_next_sel'),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   TextField(
                     controller: _csRowCtrl,
                     decoration: InputDecoration(
@@ -627,7 +776,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    onPressed: _testingCustomSite ? null : () => _testCustomSite(),
+                    onPressed: busy ? null : () => _testCustomSite(),
                     icon: _testingCustomSite
                         ? const SizedBox(
                             width: 14,
