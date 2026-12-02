@@ -211,6 +211,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _titleCtrl,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _addManual(),
                       decoration: InputDecoration(
                         labelText: switch (_manualType) {
                           MediaType.series => l10n.t('add_series_watch'),
@@ -226,6 +228,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                         Expanded(
                           child: TextField(
                             controller: _notesCtrl,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _addManual(),
                             decoration: InputDecoration(
                               hintText: l10n.t('note_hint'),
                               isDense: true,

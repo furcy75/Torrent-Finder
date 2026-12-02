@@ -164,6 +164,21 @@ class _SeedrScreenState extends State<SeedrScreen> {
     }
   }
 
+  Widget _confirmShortcutWrapper({
+    required VoidCallback onConfirm,
+    required Widget child,
+  }) {
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter): onConfirm,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): onConfirm,
+        const SingleActivator(LogicalKeyboardKey.select): onConfirm,
+        const SingleActivator(LogicalKeyboardKey.gameButtonA): onConfirm,
+      },
+      child: Focus(autofocus: true, child: child),
+    );
+  }
+
   Future<void> _promptRenameAccount(SeedrSession account) async {
     final l10n = AppL10n.of(context);
     final ctrl = TextEditingController(text: account.displayName);
@@ -175,6 +190,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
           decoration: InputDecoration(labelText: l10n.t('account_label_field')),
         ),
         actions: [
@@ -200,18 +217,22 @@ class _SeedrScreenState extends State<SeedrScreen> {
     final l10n = AppL10n.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF111C33),
-        title: Text(l10n.t('disconnect_title')),
-        content: Text(l10n.t('disconnect_body', {'name': active.displayName})),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.t('disconnect')),
-          ),
-        ],
+      builder: (ctx) => _confirmShortcutWrapper(
+        onConfirm: () => Navigator.pop(ctx, true),
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF111C33),
+          title: Text(l10n.t('disconnect_title')),
+          content: Text(l10n.t('disconnect_body', {'name': active.displayName})),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
+            FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.t('disconnect')),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true) return;
@@ -322,18 +343,22 @@ class _SeedrScreenState extends State<SeedrScreen> {
     final l10n = AppL10n.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF111C33),
-        title: Text(l10n.t('delete_seedr_title')),
-        content: Text(l10n.t('delete_seedr_body', {'label': label})),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.t('delete')),
-          ),
-        ],
+      builder: (ctx) => _confirmShortcutWrapper(
+        onConfirm: () => Navigator.pop(ctx, true),
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF111C33),
+          title: Text(l10n.t('delete_seedr_title')),
+          content: Text(l10n.t('delete_seedr_body', {'label': label})),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
+            FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.t('delete')),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true) return;
@@ -362,6 +387,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
           decoration: const InputDecoration(
             labelText: 'magnet:?xt=urn:btih:...',
           ),
