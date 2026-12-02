@@ -64,7 +64,6 @@ class _SearchScreenState extends State<SearchScreen> {
   // Persisted quick filter tags & default sort order (saved in AppSettings)
   late SavedSearchFilters _filters;
   late _SortMode _sortMode;
-  bool _showMoreFilters = false;
 
   bool _searchingTorrents = false;
   bool _hasSearchedTorrents = false;
@@ -1428,33 +1427,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  static const List<String> _advancedVideoFormats = [
-    'HDTV',
-    'DVDRip',
-    'REMUX',
-    'Dolby Vision',
-    'HDR10+',
-    '10-bit',
-    'IMAX',
-    '60fps',
-  ];
-  static const List<String> _advancedVersions = ['TRUEFRENCH / VFF', 'VFQ', 'VOSTFR'];
-
-  int get _advancedActiveCount {
-    var count = 0;
-    for (final f in _filters.formats) {
-      if (_advancedVideoFormats.contains(f)) count++;
-    }
-    for (final v in _filters.versions) {
-      if (_advancedVersions.contains(v)) count++;
-    }
-    count += _filters.audio.length + _filters.editions.length + _filters.catalog.length;
-    if (_filters.exclude3d) count++;
-    if (_filters.onlyDirectTorrent) count++;
-    return count;
-  }
-
-  /// Persistent quick filters organized by category + collapsible "+ More filters" for niche tags.
+  /// Persistent quick filters organized cleanly by category (all visible directly).
   Widget _buildCategorizedFiltersCard(AppL10n l10n, int visibleCount) {
     Widget categoryRow(String title, List<Widget> chips) {
       return Padding(
@@ -1485,11 +1458,9 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    final advCount = _advancedActiveCount;
-
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1525,14 +1496,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 onSelected: (v) => _updateFilters(_filters.copyWith(minTenSeeders: v)),
                 label: Text(l10n.t('min_10_seeders'), style: const TextStyle(fontSize: 12)),
               ),
-              FilterChip(
-                selected: _filters.minFiftySeeders,
-                onSelected: (v) => _updateFilters(_filters.copyWith(minFiftySeeders: v)),
-                label: Text(l10n.t('min_50_seeders'), style: const TextStyle(fontSize: 12)),
-              ),
             ]),
             categoryRow(l10n.t('cat_max_size'), [
-              for (final gb in [1, 2, 5, 10, 20])
+              for (final gb in [1, 2, 5])
                 FilterChip(
                   selected: _filters.maxSizeGb == gb,
                   onSelected: (v) => _updateFilters(
@@ -1555,15 +1521,13 @@ class _SearchScreenState extends State<SearchScreen> {
             ]),
             categoryRow(l10n.t('cat_source_codec'), [
               for (final fmt in [
-                'BluRay',
-                'WEB-DL',
+                'HDTV',
+                'DVDRip',
                 'WEBRip',
                 'HDRip',
                 'H.264 / x264',
                 'x265',
                 'AV1',
-                'HDR',
-                'LIGHT / mHD',
               ])
                 FilterChip(
                   selected: _filters.formats.contains(fmt),
@@ -1593,116 +1557,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 onSelected: (v) => _updateFilters(_filters.copyWith(excludeCam: v)),
                 label: Text(l10n.t('exclude_cam'), style: const TextStyle(fontSize: 12)),
               ),
-              TextButton.icon(
-                key: const Key('toggle_more_filters_btn'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => setState(() => _showMoreFilters = !_showMoreFilters),
-                icon: Icon(
-                  _showMoreFilters ? Icons.expand_less : Icons.tune,
-                  size: 16,
-                  color: advCount > 0 ? const Color(0xFF38BDF8) : null,
-                ),
-                label: Text(
-                  _showMoreFilters
-                      ? l10n.t('more_filters_hide')
-                      : (advCount > 0
-                          ? l10n.t('more_filters_active', {'count': '$advCount'})
-                          : l10n.t('more_filters_show')),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: advCount > 0 ? FontWeight.w700 : FontWeight.w500,
-                    color: advCount > 0 ? const Color(0xFF38BDF8) : null,
-                  ),
-                ),
-              ),
             ]),
-            if (_showMoreFilters) ...[
-              const Divider(height: 14),
-              categoryRow(l10n.t('cat_video_adv'), [
-                for (final fmt in _advancedVideoFormats)
-                  FilterChip(
-                    selected: _filters.formats.contains(fmt),
-                    onSelected: (v) => _updateFilters(
-                      _filters.copyWith(
-                        formats: _toggleInList(_filters.formats, fmt, v),
-                      ),
-                    ),
-                    label: Text(fmt, style: const TextStyle(fontSize: 12)),
-                  ),
-              ]),
-              categoryRow(l10n.t('cat_audio'), [
-                for (final a in [
-                  'Dolby Atmos',
-                  'TrueHD',
-                  'DTS / DTS-HD',
-                  'DD5.1 / AC3',
-                  '5.1',
-                  '7.1',
-                  'AAC',
-                ])
-                  FilterChip(
-                    selected: _filters.audio.contains(a),
-                    onSelected: (v) => _updateFilters(
-                      _filters.copyWith(
-                        audio: _toggleInList(_filters.audio, a, v),
-                      ),
-                    ),
-                    label: Text(a, style: const TextStyle(fontSize: 12)),
-                  ),
-              ]),
-              categoryRow(l10n.t('cat_version_adv'), [
-                for (final ver in _advancedVersions)
-                  FilterChip(
-                    selected: _filters.versions.contains(ver),
-                    onSelected: (v) => _updateFilters(
-                      _filters.copyWith(
-                        versions: _toggleInList(_filters.versions, ver, v),
-                      ),
-                    ),
-                    label: Text(ver, style: const TextStyle(fontSize: 12)),
-                  ),
-              ]),
-              categoryRow(l10n.t('cat_edition'), [
-                for (final ed in ['Complete / Pack', 'Extended / Uncut', 'PROPER / REPACK'])
-                  FilterChip(
-                    selected: _filters.editions.contains(ed),
-                    onSelected: (v) => _updateFilters(
-                      _filters.copyWith(
-                        editions: _toggleInList(_filters.editions, ed, v),
-                      ),
-                    ),
-                    label: Text(ed, style: const TextStyle(fontSize: 12)),
-                  ),
-              ]),
-              categoryRow(l10n.t('cat_catalog'), [
-                for (final cat in ['FLAC / Lossless', 'MP3', 'EPUB / PDF', 'CBR / CBZ'])
-                  FilterChip(
-                    selected: _filters.catalog.contains(cat),
-                    onSelected: (v) => _updateFilters(
-                      _filters.copyWith(
-                        catalog: _toggleInList(_filters.catalog, cat, v),
-                      ),
-                    ),
-                    label: Text(cat, style: const TextStyle(fontSize: 12)),
-                  ),
-              ]),
-              categoryRow(l10n.t('cat_options_adv'), [
-                FilterChip(
-                  selected: _filters.exclude3d,
-                  onSelected: (v) => _updateFilters(_filters.copyWith(exclude3d: v)),
-                  label: Text(l10n.t('exclude_3d'), style: const TextStyle(fontSize: 12)),
-                ),
-                FilterChip(
-                  selected: _filters.onlyDirectTorrent,
-                  onSelected: (v) => _updateFilters(_filters.copyWith(onlyDirectTorrent: v)),
-                  label: Text(l10n.t('direct_torrent_only'), style: const TextStyle(fontSize: 12)),
-                ),
-              ]),
-            ],
           ],
         ),
       ),

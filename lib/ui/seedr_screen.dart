@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -138,6 +139,9 @@ class _SeedrScreenState extends State<SeedrScreen> {
         password: pass,
         label: _labelCtrl.text,
       );
+      if (Platform.isAndroid) {
+        TextInput.finishAutofillContext();
+      }
       _labelCtrl.clear();
       _emailCtrl.clear();
       _passCtrl.clear();
@@ -516,26 +520,40 @@ class _SeedrScreenState extends State<SeedrScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('seedr_email'),
-                    prefixIcon: const Icon(Icons.email_outlined),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _passCtrl,
-                  obscureText: _obscurePass,
-                  onSubmitted: (_) => _loginWithPassword(),
-                  decoration: InputDecoration(
-                    labelText: l10n.t('seedr_password'),
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscurePass = !_obscurePass),
-                      icon: Icon(_obscurePass ? Icons.visibility_off : Icons.visibility),
-                    ),
+                AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: Platform.isAndroid
+                            ? const [AutofillHints.email, AutofillHints.username]
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: l10n.t('seedr_email'),
+                          prefixIcon: const Icon(Icons.email_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _passCtrl,
+                        obscureText: _obscurePass,
+                        textInputAction: TextInputAction.done,
+                        autofillHints:
+                            Platform.isAndroid ? const [AutofillHints.password] : null,
+                        onSubmitted: (_) => _loginWithPassword(),
+                        decoration: InputDecoration(
+                          labelText: l10n.t('seedr_password'),
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                            icon: Icon(_obscurePass ? Icons.visibility_off : Icons.visibility),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 8),

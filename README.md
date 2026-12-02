@@ -56,14 +56,13 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 
 ### 🏷️ Persistent Quick Filters, Default Sort & Secure NFO Viewer
 - **Saved filters & default sort**: every filter you toggle is automatically persisted in your settings (kept across searches and restarts), and you can pick your **Default Sort** (`Seeders`, `Date ↓`, `Date ↑`, `Quality`, `Size ↓`, `Size ↑`) in **⚙️ Settings**.
-- **Row-grouped quick filters**:
-  - **Availability**: `▲ Active seeders`, `🔥 ≥ 10 seeders`, `🚀 ≥ 50 seeders`
-  - **Max size**: `< 1 GB`, `< 2 GB`, `< 5 GB`, `< 10 GB`, `< 20 GB`
+- **Row-grouped quick filters** *(all visible directly, no hidden menu)*:
+  - **Availability**: `▲ Active seeders`, `🔥 ≥ 10 seeders`
+  - **Max size**: `< 1 GB`, `< 2 GB`, `< 5 GB`
   - **Resolution**: `4K`, `1080p`, `720p`, `480p / SD`
-  - **Source & Codec**: `BluRay`, `WEB-DL`, `WEBRip`, `HDRip`, `H.264 / x264`, `x265`, `AV1`, `HDR`, `LIGHT / mHD`
+  - **Source & Codec**: `HDTV`, `DVDRip`, `WEBRip`, `HDRip`, `H.264 / x264`, `x265`, `AV1`
   - **Version / Lang**: `MULTI`, `FRENCH`, `VO`, `ENGLISH`
   - **Quality**: `🚫 Exclude CAM/TS` *(enabled by default)*
-  - **+ More filters *(collapsible)***: `HDTV`, `DVDRip`, `REMUX`, `Dolby Vision`, `HDR10+`, `10-bit`, `IMAX`, `60fps`, Audio (`Dolby Atmos`, `TrueHD`, `DTS / DTS-HD`, `DD5.1 / AC3`, `5.1`, `7.1`, `AAC`), `TRUEFRENCH / VFF`, `VFQ`, `VOSTFR`, Editions (`Complete / Pack`, `Extended / Uncut`, `PROPER / REPACK`), Music & Books (`FLAC / Lossless`, `MP3`, `EPUB / PDF`, `CBR / CBZ`), `🚫 Exclude 3D`, `✅ Direct .torrent`.
 - **Language Flags in Results**: whenever languages (`FR`, `EN`, `ES`, `DE`, `NL`, `IT`, `MULTI`...) are present in torrent metadata, crisp vector country flags are displayed directly on each result card.
 - **Plain-text NFO / Details Viewer**: displays NFO/MediaInfo safely in monospace text with zero HTML/JS execution.
 

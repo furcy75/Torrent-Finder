@@ -578,48 +578,45 @@ void main() {
       );
     }
 
-    test('matches AV1, LIGHT/mHD, HDTV, DVDRip, 480p/SD, MULTI/FRENCH/VO/ENGLISH, seeders & size',
+    test('matches HDTV, DVDRip, WEBRip, HDRip, H264, x265, AV1, 480p/SD, MULTI/FRENCH/VO/ENGLISH',
         () {
-      final av1Light = makeResult(
-        'Dune.2024.1080p.HDLight.AV1.MULTI.TRUEFRENCH.Atmos.10bit',
-        seeders: 75,
+      final av1Webrip = makeResult(
+        'Dune.2024.1080p.WEBRip.AV1.MULTI.TRUEFRENCH',
+        seeders: 25,
         sizeGb: 1,
-        torrentUrl: 'https://example.org/dune.torrent',
       );
       final sdDvd = makeResult(
         'Classic.1999.480p.DVDRip.XviD.VO.ENGLISH',
         seeders: 12,
-        sizeGb: 1,
+        sizeGb: 2,
       );
-      final hdtv3d = makeResult(
-        'Show.S01E01.HDTV.720p.3D.HSBS.FRENCH',
+      final hdtvH264 = makeResult(
+        'Show.S01E01.HDTV.720p.H264.FRENCH',
         seeders: 5,
-        sizeGb: 15,
+        sizeGb: 4,
       );
-      final musicFlac = makeResult(
-        'Artist.Album.2024.FLAC.Lossless.Complete.Pack',
-        seeders: 80,
-        sizeGb: 1,
+      final hdripX265 = makeResult(
+        'Movie.2025.HDRip.x265.ENGLISH',
+        seeders: 18,
+        sizeGb: 5,
       );
 
       expect(
         ReleaseParser.matchesTagFilters(
-          av1Light,
+          av1Webrip,
           const SavedSearchFilters(
-            minFiftySeeders: true,
+            minTenSeeders: true,
             maxSizeGb: 1,
             formats: ['AV1'],
             versions: ['MULTI'],
-            audio: ['Dolby Atmos'],
-            onlyDirectTorrent: true,
           ),
         ),
         isTrue,
       );
       expect(
         ReleaseParser.matchesTagFilters(
-          av1Light,
-          const SavedSearchFilters(formats: ['LIGHT / mHD'], versions: ['FRENCH']),
+          av1Webrip,
+          const SavedSearchFilters(formats: ['WEBRip'], versions: ['FRENCH']),
         ),
         isTrue,
       );
@@ -636,35 +633,36 @@ void main() {
       );
       expect(
         ReleaseParser.matchesTagFilters(
-          sdDvd,
-          const SavedSearchFilters(versions: ['ENGLISH'], minFiftySeeders: true),
-        ),
-        isFalse,
-      );
-      expect(
-        ReleaseParser.matchesTagFilters(
-          hdtv3d,
-          const SavedSearchFilters(formats: ['HDTV'], maxSizeGb: 20, exclude3d: false),
+          hdtvH264,
+          const SavedSearchFilters(formats: ['HDTV'], maxSizeGb: 5),
         ),
         isTrue,
       );
       expect(
         ReleaseParser.matchesTagFilters(
-          hdtv3d,
-          const SavedSearchFilters(exclude3d: true),
+          hdtvH264,
+          const SavedSearchFilters(formats: ['H.264 / x264'], minTenSeeders: true),
         ),
         isFalse,
       );
       expect(
         ReleaseParser.matchesTagFilters(
-          musicFlac,
-          const SavedSearchFilters(catalog: ['FLAC / Lossless'], editions: ['Complete / Pack']),
+          hdripX265,
+          const SavedSearchFilters(formats: ['HDRip'], versions: ['ENGLISH']),
         ),
         isTrue,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          hdripX265,
+          const SavedSearchFilters(formats: ['x265'], maxSizeGb: 2),
+        ),
+        isFalse,
       );
     });
 
-    test('persists defaultSortMode and savedFilters in LocalStorageService', () async {
+    test('persists defaultSortMode & savedFilters and drops removed legacy filter values',
+        () async {
       final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_prefs_');
       addTearDown(() {
         if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
@@ -676,12 +674,11 @@ void main() {
         storage.settings.copyWith(
           defaultSortMode: 'dateDesc',
           savedFilters: const SavedSearchFilters(
-            minFiftySeeders: true,
-            maxSizeGb: 20,
+            minTenSeeders: true,
+            maxSizeGb: 5,
             resolutions: ['1080p', '480p / SD'],
-            formats: ['AV1', 'LIGHT / mHD'],
+            formats: ['HDTV', 'AV1'],
             versions: ['MULTI', 'FRENCH'],
-            exclude3d: true,
           ),
         ),
       );
@@ -689,12 +686,21 @@ void main() {
       final reloaded = LocalStorageService(overrideDirectory: tmpDir);
       await reloaded.load();
       expect(reloaded.settings.defaultSortMode, equals('dateDesc'));
-      expect(reloaded.settings.savedFilters.minFiftySeeders, isTrue);
-      expect(reloaded.settings.savedFilters.maxSizeGb, equals(20));
+      expect(reloaded.settings.savedFilters.minTenSeeders, isTrue);
+      expect(reloaded.settings.savedFilters.maxSizeGb, equals(5));
       expect(reloaded.settings.savedFilters.resolutions, containsAll(['1080p', '480p / SD']));
-      expect(reloaded.settings.savedFilters.formats, containsAll(['AV1', 'LIGHT / mHD']));
+      expect(reloaded.settings.savedFilters.formats, containsAll(['HDTV', 'AV1']));
       expect(reloaded.settings.savedFilters.versions, containsAll(['MULTI', 'FRENCH']));
-      expect(reloaded.settings.savedFilters.exclude3d, isTrue);
+
+      // Verify legacy values removed in v2.3.1 are sanitized cleanly on load
+      final sanitized = SavedSearchFilters.fromJson({
+        'maxSizeGb': 20,
+        'formats': ['BluRay', 'AV1', 'REMUX'],
+        'versions': ['MULTI', 'VOSTFR'],
+      });
+      expect(sanitized.maxSizeGb, isNull);
+      expect(sanitized.formats, equals(['AV1']));
+      expect(sanitized.versions, equals(['MULTI']));
     });
   });
 }

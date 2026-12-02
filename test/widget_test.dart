@@ -109,8 +109,8 @@ void main() {
       expect(l10n.t('custom_site_analyze'), isNot(equals('custom_site_analyze')));
       expect(l10n.t('custom_site_max_pages'), isNot(equals('custom_site_max_pages')));
       expect(l10n.t('settings_prefs_section'), isNot(equals('settings_prefs_section')));
-      expect(l10n.t('min_50_seeders'), isNot(equals('min_50_seeders')));
-      expect(l10n.t('more_filters_show'), isNot(equals('more_filters_show')));
+      expect(l10n.t('cat_version_lang'), isNot(equals('cat_version_lang')));
+      expect(l10n.t('settings_reset_filters'), isNot(equals('settings_reset_filters')));
     }
   });
 

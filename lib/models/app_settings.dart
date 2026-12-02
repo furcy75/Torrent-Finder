@@ -162,121 +162,98 @@ class SavedSearchFilters {
   const SavedSearchFilters({
     this.onlyActiveSeeders = false,
     this.minTenSeeders = false,
-    this.minFiftySeeders = false,
     this.excludeCam = true,
-    this.exclude3d = false,
-    this.onlyDirectTorrent = false,
     this.maxSizeGb,
     this.resolutions = const [],
     this.formats = const [],
     this.versions = const [],
-    this.audio = const [],
-    this.editions = const [],
-    this.catalog = const [],
   });
+
+  static const Set<int> allowedMaxSizesGb = {1, 2, 5};
+  static const Set<String> allowedResolutions = {'4K', '1080p', '720p', '480p / SD'};
+  static const Set<String> allowedFormats = {
+    'HDTV',
+    'DVDRip',
+    'WEBRip',
+    'HDRip',
+    'H.264 / x264',
+    'x265',
+    'AV1',
+  };
+  static const Set<String> allowedVersions = {'MULTI', 'FRENCH', 'VO', 'ENGLISH'};
 
   final bool onlyActiveSeeders;
   final bool minTenSeeders;
-  final bool minFiftySeeders;
   final bool excludeCam;
-  final bool exclude3d;
-  final bool onlyDirectTorrent;
   final int? maxSizeGb;
   final List<String> resolutions;
   final List<String> formats;
   final List<String> versions;
-  final List<String> audio;
-  final List<String> editions;
-  final List<String> catalog;
 
   static const SavedSearchFilters cleared = SavedSearchFilters(excludeCam: false);
 
   int get activeCount =>
       (onlyActiveSeeders ? 1 : 0) +
       (minTenSeeders ? 1 : 0) +
-      (minFiftySeeders ? 1 : 0) +
       (excludeCam ? 1 : 0) +
-      (exclude3d ? 1 : 0) +
-      (onlyDirectTorrent ? 1 : 0) +
       (maxSizeGb != null ? 1 : 0) +
       resolutions.length +
       formats.length +
-      versions.length +
-      audio.length +
-      editions.length +
-      catalog.length;
+      versions.length;
 
   bool get hasAny => activeCount > 0;
 
   SavedSearchFilters copyWith({
     bool? onlyActiveSeeders,
     bool? minTenSeeders,
-    bool? minFiftySeeders,
     bool? excludeCam,
-    bool? exclude3d,
-    bool? onlyDirectTorrent,
     int? maxSizeGb,
     bool clearMaxSize = false,
     List<String>? resolutions,
     List<String>? formats,
     List<String>? versions,
-    List<String>? audio,
-    List<String>? editions,
-    List<String>? catalog,
   }) {
     return SavedSearchFilters(
       onlyActiveSeeders: onlyActiveSeeders ?? this.onlyActiveSeeders,
       minTenSeeders: minTenSeeders ?? this.minTenSeeders,
-      minFiftySeeders: minFiftySeeders ?? this.minFiftySeeders,
       excludeCam: excludeCam ?? this.excludeCam,
-      exclude3d: exclude3d ?? this.exclude3d,
-      onlyDirectTorrent: onlyDirectTorrent ?? this.onlyDirectTorrent,
       maxSizeGb: clearMaxSize ? null : (maxSizeGb ?? this.maxSizeGb),
       resolutions: resolutions ?? this.resolutions,
       formats: formats ?? this.formats,
       versions: versions ?? this.versions,
-      audio: audio ?? this.audio,
-      editions: editions ?? this.editions,
-      catalog: catalog ?? this.catalog,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'onlyActiveSeeders': onlyActiveSeeders,
         'minTenSeeders': minTenSeeders,
-        'minFiftySeeders': minFiftySeeders,
         'excludeCam': excludeCam,
-        'exclude3d': exclude3d,
-        'onlyDirectTorrent': onlyDirectTorrent,
         'maxSizeGb': maxSizeGb,
         'resolutions': resolutions,
         'formats': formats,
         'versions': versions,
-        'audio': audio,
-        'editions': editions,
-        'catalog': catalog,
       };
 
-  static List<String> _strList(dynamic raw) {
+  static List<String> _filteredStrList(dynamic raw, Set<String> allowed) {
     if (raw is! List) return const [];
-    return raw.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList();
+    return raw
+        .map((e) => e.toString().trim())
+        .where((s) => allowed.contains(s))
+        .toList();
   }
 
-  factory SavedSearchFilters.fromJson(Map<String, dynamic> json) => SavedSearchFilters(
-        onlyActiveSeeders: json['onlyActiveSeeders'] as bool? ?? false,
-        minTenSeeders: json['minTenSeeders'] as bool? ?? false,
-        minFiftySeeders: json['minFiftySeeders'] as bool? ?? false,
-        excludeCam: json['excludeCam'] as bool? ?? true,
-        exclude3d: json['exclude3d'] as bool? ?? false,
-        onlyDirectTorrent: json['onlyDirectTorrent'] as bool? ?? false,
-        maxSizeGb: (json['maxSizeGb'] as num?)?.toInt(),
-        resolutions: _strList(json['resolutions']),
-        formats: _strList(json['formats']),
-        versions: _strList(json['versions']),
-        audio: _strList(json['audio']),
-        editions: _strList(json['editions']),
-        catalog: _strList(json['catalog']),
-      );
+  factory SavedSearchFilters.fromJson(Map<String, dynamic> json) {
+    final rawSize = (json['maxSizeGb'] as num?)?.toInt();
+    return SavedSearchFilters(
+      onlyActiveSeeders: json['onlyActiveSeeders'] as bool? ?? false,
+      minTenSeeders: json['minTenSeeders'] as bool? ?? false,
+      excludeCam: json['excludeCam'] as bool? ?? true,
+      maxSizeGb: (rawSize != null && allowedMaxSizesGb.contains(rawSize)) ? rawSize : null,
+      resolutions: _filteredStrList(json['resolutions'], allowedResolutions),
+      formats: _filteredStrList(json['formats'], allowedFormats),
+      versions: _filteredStrList(json['versions'], allowedVersions),
+    );
+  }
 }
 
 class AppSettings {
