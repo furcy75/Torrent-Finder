@@ -1,3 +1,4 @@
+import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 
 /// Extracts video quality, codec, language flags (FR/EN/ES/MULTI),
@@ -325,5 +326,169 @@ class ReleaseParser {
     final m = dt.month.toString().padLeft(2, '0');
     final d = dt.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
+  }
+
+  /// Evaluates all persisted tag filters against a [TorrentResult].
+  static bool matchesTagFilters(TorrentResult item, SavedSearchFilters filters) {
+    if (filters.onlyActiveSeeders && item.seeders <= 0) return false;
+    if (filters.minTenSeeders && item.seeders < 10) return false;
+    if (filters.minFiftySeeders && item.seeders < 50) return false;
+    if (filters.onlyDirectTorrent &&
+        (item.torrentUrl == null || item.torrentUrl!.trim().isEmpty)) {
+      return false;
+    }
+
+    final hay = '${item.title} ${item.quality} ${item.qualityTags.join(' ')}'.toLowerCase();
+
+    if (filters.excludeCam &&
+        (hay.contains('cam/ts') ||
+            RegExp(r'\b(hdcam|camrip|cam|telesync|hdts|ts)\b').hasMatch(hay))) {
+      return false;
+    }
+
+    if (filters.exclude3d &&
+        RegExp(r'\b(3d|hsbs|sbs|hou|half[\s._-]?sbs|half[\s._-]?ou)\b').hasMatch(hay)) {
+      return false;
+    }
+
+    if (filters.maxSizeGb != null) {
+      final maxBytes = filters.maxSizeGb! * 1024 * 1024 * 1024;
+      if (item.sizeBytes <= 0 || item.sizeBytes > maxBytes) return false;
+    }
+
+    if (filters.resolutions.isNotEmpty) {
+      final matchedRes = filters.resolutions.any((res) {
+        if (res == '4K') return hay.contains('2160p') || hay.contains('4k') || hay.contains('uhd');
+        if (res == '480p / SD') {
+          return RegExp(r'\b(480p|576p|sd|dvdrip|xvid)\b').hasMatch(hay);
+        }
+        return hay.contains(res.toLowerCase());
+      });
+      if (!matchedRes) return false;
+    }
+
+    if (filters.formats.isNotEmpty) {
+      final matchedFmt = filters.formats.any((fmt) {
+        final f = fmt.toLowerCase();
+        if (f == 'h.264 / x264') {
+          return hay.contains('x264') ||
+              hay.contains('h.264') ||
+              hay.contains('h264') ||
+              RegExp(r'\bavc\b').hasMatch(hay);
+        }
+        if (f == 'x265') return hay.contains('x265') || hay.contains('hevc') || hay.contains('265');
+        if (f == 'av1') return RegExp(r'\bav1\b').hasMatch(hay);
+        if (f == 'light / mhd') {
+          return RegExp(r'\b(hdlight|mhd|light|mini[\s._-]?hd|microhd)\b').hasMatch(hay);
+        }
+        if (f == 'bluray') {
+          return hay.contains('bluray') ||
+              hay.contains('blu-ray') ||
+              hay.contains('bdrip') ||
+              hay.contains('brrip');
+        }
+        if (f == 'webrip') return hay.contains('webrip') || hay.contains('web-rip');
+        if (f == 'web-dl') return hay.contains('web-dl') || hay.contains('webdl');
+        if (f == 'hdtv') return RegExp(r'\bhdtv\b').hasMatch(hay);
+        if (f == 'dvdrip') return RegExp(r'\b(dvdrip|dvd[\s._-]?rip|dvd[\s._-]?r)\b').hasMatch(hay);
+        if (f == 'remux') return RegExp(r'\bremux\b').hasMatch(hay);
+        if (f == 'dolby vision') {
+          return RegExp(r'\b(dv|dovi|dolby[\s._-]?vision)\b').hasMatch(hay);
+        }
+        if (f == 'hdr10+') return RegExp(r'\bhdr10\+?\b').hasMatch(hay);
+        if (f == '10-bit') return RegExp(r'\b(10[\s._-]?bit|10bit|hi10p)\b').hasMatch(hay);
+        if (f == 'imax') return RegExp(r'\bimax\b').hasMatch(hay);
+        if (f == '60fps') return RegExp(r'\b(60[\s._-]?fps|hfr)\b').hasMatch(hay);
+        return hay.contains(f);
+      });
+      if (!matchedFmt) return false;
+    }
+
+    if (filters.versions.isNotEmpty) {
+      final upperLangs = item.detectedLanguages.map((e) => e.toUpperCase()).toSet();
+      final matchedVer = filters.versions.any((ver) {
+        final v = ver.toLowerCase();
+        if (v == 'multi') {
+          return upperLangs.contains('MULTI') ||
+              RegExp(r'\b(multi|dual[\s._-]?audio)\b').hasMatch(hay);
+        }
+        if (v == 'french') {
+          return upperLangs.contains('FR') ||
+              RegExp(r'\b(french|truefrench|vff|vfq|vfi|vf2|vf|fre|fra)\b').hasMatch(hay);
+        }
+        if (v == 'vo') {
+          return RegExp(r'\b(vo|vostfr|vost|original)\b').hasMatch(hay);
+        }
+        if (v == 'english') {
+          return upperLangs.contains('EN') ||
+              RegExp(r'\b(english|eng)\b').hasMatch(hay);
+        }
+        if (v == 'truefrench / vff') {
+          return RegExp(r'\b(truefrench|vff)\b').hasMatch(hay);
+        }
+        if (v == 'vfq') return RegExp(r'\bvfq\b').hasMatch(hay);
+        if (v == 'vostfr') {
+          return RegExp(r'\b(vostfr|subfrench|fr[\s._-]?sub)\b').hasMatch(hay);
+        }
+        return hay.contains(v);
+      });
+      if (!matchedVer) return false;
+    }
+
+    if (filters.audio.isNotEmpty) {
+      final matchedAudio = filters.audio.any((a) {
+        final low = a.toLowerCase();
+        if (low == 'dolby atmos') return RegExp(r'\batmos\b').hasMatch(hay);
+        if (low == 'truehd') return RegExp(r'\btruehd\b').hasMatch(hay);
+        if (low == 'dts / dts-hd') {
+          return RegExp(r'\bdts([-\s._]?hd([-\s._]?ma)?)?\b').hasMatch(hay);
+        }
+        if (low == 'dd5.1 / ac3') {
+          return RegExp(r'\b(ac3|eac3|dd5\.?1|ddp5\.?1|ddp|dolby[\s._-]?digital)\b').hasMatch(hay);
+        }
+        if (low == '5.1') return RegExp(r'(?<!\d)5\.1(?!\d)').hasMatch(hay);
+        if (low == '7.1') return RegExp(r'(?<!\d)7\.1(?!\d)').hasMatch(hay);
+        if (low == 'aac') return RegExp(r'\baac\b').hasMatch(hay);
+        return hay.contains(low);
+      });
+      if (!matchedAudio) return false;
+    }
+
+    if (filters.editions.isNotEmpty) {
+      final matchedEd = filters.editions.any((ed) {
+        final low = ed.toLowerCase();
+        if (low == 'complete / pack') {
+          return RegExp(
+            r'\b(complete|integrale|intégrale|pack|collection|trilogy|anthology)\b',
+          ).hasMatch(hay);
+        }
+        if (low == 'extended / uncut') {
+          return RegExp(
+            r"\b(extended|director'?s?[\s._-]?cut|uncut|unrated|remastered)\b",
+          ).hasMatch(hay);
+        }
+        if (low == 'proper / repack') {
+          return RegExp(r'\b(proper|repack|rerip)\b').hasMatch(hay);
+        }
+        return hay.contains(low);
+      });
+      if (!matchedEd) return false;
+    }
+
+    if (filters.catalog.isNotEmpty) {
+      final matchedCat = filters.catalog.any((cat) {
+        final low = cat.toLowerCase();
+        if (low == 'flac / lossless') {
+          return RegExp(r'\b(flac|lossless|alac|wav|dsd)\b').hasMatch(hay);
+        }
+        if (low == 'mp3') return RegExp(r'\b(mp3|320kbps|v0)\b').hasMatch(hay);
+        if (low == 'epub / pdf') return RegExp(r'\b(epub|pdf|mobi|azw3|ebook)\b').hasMatch(hay);
+        if (low == 'cbr / cbz') return RegExp(r'\b(cbr|cbz|manga|comics?)\b').hasMatch(hay);
+        return hay.contains(low);
+      });
+      if (!matchedCat) return false;
+    }
+
+    return true;
   }
 }

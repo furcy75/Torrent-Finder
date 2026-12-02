@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safetorrent/models/app_settings.dart';
+import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/services/custom_site_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
@@ -550,6 +551,150 @@ void main() {
       );
       expect(analysis.suggestedConfig?.followDetailPages, isTrue);
       expect(analysis.suggestedConfig?.maxPages, equals(3));
+    });
+  });
+
+  group('Persistent SavedSearchFilters, defaultSortMode & tag filters', () {
+    TorrentResult makeResult(
+      String title, {
+      int seeders = 60,
+      int sizeGb = 2,
+      String? torrentUrl,
+    }) {
+      final (q, tags) = ReleaseParser.parseQuality(title);
+      return TorrentResult(
+        id: title.hashCode.toString(),
+        title: title,
+        quality: q,
+        qualityTags: tags,
+        sizeBytes: sizeGb * 1024 * 1024 * 1024,
+        sizeHuman: '$sizeGb Go',
+        seeders: seeders,
+        leechers: 2,
+        detectedLanguages: ReleaseParser.detectLanguages(title),
+        languageMatch: true,
+        indexer: 'Test',
+        torrentUrl: torrentUrl,
+      );
+    }
+
+    test('matches AV1, LIGHT/mHD, HDTV, DVDRip, 480p/SD, MULTI/FRENCH/VO/ENGLISH, seeders & size',
+        () {
+      final av1Light = makeResult(
+        'Dune.2024.1080p.HDLight.AV1.MULTI.TRUEFRENCH.Atmos.10bit',
+        seeders: 75,
+        sizeGb: 1,
+        torrentUrl: 'https://example.org/dune.torrent',
+      );
+      final sdDvd = makeResult(
+        'Classic.1999.480p.DVDRip.XviD.VO.ENGLISH',
+        seeders: 12,
+        sizeGb: 1,
+      );
+      final hdtv3d = makeResult(
+        'Show.S01E01.HDTV.720p.3D.HSBS.FRENCH',
+        seeders: 5,
+        sizeGb: 15,
+      );
+      final musicFlac = makeResult(
+        'Artist.Album.2024.FLAC.Lossless.Complete.Pack',
+        seeders: 80,
+        sizeGb: 1,
+      );
+
+      expect(
+        ReleaseParser.matchesTagFilters(
+          av1Light,
+          const SavedSearchFilters(
+            minFiftySeeders: true,
+            maxSizeGb: 1,
+            formats: ['AV1'],
+            versions: ['MULTI'],
+            audio: ['Dolby Atmos'],
+            onlyDirectTorrent: true,
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          av1Light,
+          const SavedSearchFilters(formats: ['LIGHT / mHD'], versions: ['FRENCH']),
+        ),
+        isTrue,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          sdDvd,
+          const SavedSearchFilters(
+            resolutions: ['480p / SD'],
+            formats: ['DVDRip'],
+            versions: ['VO'],
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          sdDvd,
+          const SavedSearchFilters(versions: ['ENGLISH'], minFiftySeeders: true),
+        ),
+        isFalse,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          hdtv3d,
+          const SavedSearchFilters(formats: ['HDTV'], maxSizeGb: 20, exclude3d: false),
+        ),
+        isTrue,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          hdtv3d,
+          const SavedSearchFilters(exclude3d: true),
+        ),
+        isFalse,
+      );
+      expect(
+        ReleaseParser.matchesTagFilters(
+          musicFlac,
+          const SavedSearchFilters(catalog: ['FLAC / Lossless'], editions: ['Complete / Pack']),
+        ),
+        isTrue,
+      );
+    });
+
+    test('persists defaultSortMode and savedFilters in LocalStorageService', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_prefs_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+
+      final storage = LocalStorageService(overrideDirectory: tmpDir);
+      await storage.load();
+      await storage.updateSettings(
+        storage.settings.copyWith(
+          defaultSortMode: 'dateDesc',
+          savedFilters: const SavedSearchFilters(
+            minFiftySeeders: true,
+            maxSizeGb: 20,
+            resolutions: ['1080p', '480p / SD'],
+            formats: ['AV1', 'LIGHT / mHD'],
+            versions: ['MULTI', 'FRENCH'],
+            exclude3d: true,
+          ),
+        ),
+      );
+
+      final reloaded = LocalStorageService(overrideDirectory: tmpDir);
+      await reloaded.load();
+      expect(reloaded.settings.defaultSortMode, equals('dateDesc'));
+      expect(reloaded.settings.savedFilters.minFiftySeeders, isTrue);
+      expect(reloaded.settings.savedFilters.maxSizeGb, equals(20));
+      expect(reloaded.settings.savedFilters.resolutions, containsAll(['1080p', '480p / SD']));
+      expect(reloaded.settings.savedFilters.formats, containsAll(['AV1', 'LIGHT / mHD']));
+      expect(reloaded.settings.savedFilters.versions, containsAll(['MULTI', 'FRENCH']));
+      expect(reloaded.settings.savedFilters.exclude3d, isTrue);
     });
   });
 }

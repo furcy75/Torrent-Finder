@@ -45,6 +45,7 @@ class _HomeShellState extends State<HomeShell> {
   PendingSearchRequest? _pendingSearch;
   int _searchTriggerId = 0;
   int _seedrRefreshSignal = 0;
+  int _settingsRevision = 0;
 
   // Discreet global Seedr download-completion monitor
   final Map<String, Set<String>> _activeTransfersByAccount = {};
@@ -296,7 +297,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (mounted) {
-      setState(() => _seedrRefreshSignal++);
+      setState(() {
+        _seedrRefreshSignal++;
+        _settingsRevision++;
+      });
     }
   }
 
@@ -432,6 +436,7 @@ class _HomeShellState extends State<HomeShell> {
                   storage: widget.storage,
                   pendingRequest: _pendingSearch,
                   triggerId: _searchTriggerId,
+                  settingsRevision: _settingsRevision,
                   onDataChanged: () => setState(() {}),
                   onOpenSeedr: () => _openSeedrTab(refresh: true),
                   onSeedrTransferStarted: _onSeedrTransferStarted,

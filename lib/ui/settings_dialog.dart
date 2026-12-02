@@ -21,6 +21,15 @@ class SettingsDialog extends StatefulWidget {
 }
 
 class _SettingsDialogState extends State<SettingsDialog> {
+  static const Set<String> _validSortModes = {
+    'seeders',
+    'dateDesc',
+    'dateAsc',
+    'quality',
+    'sizeDesc',
+    'sizeAsc',
+  };
+
   late AppSettings _draft;
   final _customSiteService = CustomSiteService();
 
@@ -380,6 +389,63 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 onChanged: (v) => setState(() => _draft = _draft.copyWith(blockArchives: v)),
                 title: Text(l10n.t('settings_block_archives')),
                 subtitle: Text(l10n.t('settings_block_archives_sub')),
+              ),
+              const Divider(),
+
+              // 1b. Default Sort & Saved Search Filters
+              Text(
+                l10n.t('settings_prefs_section'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: const Key('default_sort_dropdown'),
+                initialValue: _validSortModes.contains(_draft.defaultSortMode)
+                    ? _draft.defaultSortMode
+                    : 'seeders',
+                decoration: InputDecoration(
+                  labelText: l10n.t('settings_default_sort'),
+                  isDense: true,
+                ),
+                dropdownColor: const Color(0xFF111C33),
+                items: [
+                  DropdownMenuItem(value: 'seeders', child: Text(l10n.t('sort_seeders'))),
+                  DropdownMenuItem(value: 'dateDesc', child: Text(l10n.t('sort_date_desc'))),
+                  DropdownMenuItem(value: 'dateAsc', child: Text(l10n.t('sort_date_asc'))),
+                  DropdownMenuItem(value: 'quality', child: Text(l10n.t('sort_quality'))),
+                  DropdownMenuItem(value: 'sizeDesc', child: Text(l10n.t('sort_size_desc'))),
+                  DropdownMenuItem(value: 'sizeAsc', child: Text(l10n.t('sort_size_asc'))),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _draft = _draft.copyWith(defaultSortMode: v));
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _draft.savedFilters.hasAny
+                          ? l10n.t(
+                              'settings_saved_filters_summary',
+                              {'count': '${_draft.savedFilters.activeCount}'},
+                            )
+                          : l10n.t('settings_saved_filters_none'),
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _draft = _draft.copyWith(savedFilters: const SavedSearchFilters());
+                      });
+                    },
+                    icon: const Icon(Icons.restart_alt, size: 16),
+                    label: Text(l10n.t('settings_reset_filters')),
+                  ),
+                ],
               ),
               const Divider(),
 

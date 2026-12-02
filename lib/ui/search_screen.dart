@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
+import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
@@ -24,6 +25,7 @@ class SearchScreen extends StatefulWidget {
     required this.pendingRequest,
     required this.triggerId,
     required this.onDataChanged,
+    this.settingsRevision = 0,
     this.onOpenSeedr,
     this.onSeedrTransferStarted,
   });
@@ -31,6 +33,7 @@ class SearchScreen extends StatefulWidget {
   final LocalStorageService storage;
   final PendingSearchRequest? pendingRequest;
   final int triggerId;
+  final int settingsRevision;
   final VoidCallback onDataChanged;
   final VoidCallback? onOpenSeedr;
   final ValueChanged<String>? onSeedrTransferStarted;
@@ -58,15 +61,11 @@ class _SearchScreenState extends State<SearchScreen> {
   List<MovieSuggestion> _suggestions = [];
   MovieSuggestion? _selectedMedia;
 
-  // Quick filter tags (NO language filter; CAM/TS excluded by default)
-  bool _onlyActiveSeeders = false;
-  bool _minTenSeeders = false;
-  bool _excludeCam = true;
-  int? _maxSizeGb;
-  final Set<String> _resolutionFilters = {};
-  final Set<String> _formatFilters = {};
+  // Persisted quick filter tags & default sort order (saved in AppSettings)
+  late SavedSearchFilters _filters;
+  late _SortMode _sortMode;
+  bool _showMoreFilters = false;
 
-  _SortMode _sortMode = _SortMode.seeders;
   bool _searchingTorrents = false;
   bool _hasSearchedTorrents = false;
   List<TorrentResult> _results = [];
@@ -74,9 +73,33 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _activeWatchlistId;
   int _lastHandledTrigger = 0;
 
+  static _SortMode _sortModeFromKey(String key) {
+    return switch (key) {
+      'dateDesc' => _SortMode.dateDesc,
+      'dateAsc' => _SortMode.dateAsc,
+      'quality' => _SortMode.quality,
+      'sizeDesc' => _SortMode.sizeDesc,
+      'sizeAsc' => _SortMode.sizeAsc,
+      _ => _SortMode.seeders,
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _filters = widget.storage.settings.savedFilters;
+    _sortMode = _sortModeFromKey(widget.storage.settings.defaultSortMode);
+  }
+
   @override
   void didUpdateWidget(covariant SearchScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.settingsRevision != oldWidget.settingsRevision) {
+      setState(() {
+        _filters = widget.storage.settings.savedFilters;
+        _sortMode = _sortModeFromKey(widget.storage.settings.defaultSortMode);
+      });
+    }
     if (widget.triggerId != _lastHandledTrigger && widget.pendingRequest != null) {
       _lastHandledTrigger = widget.triggerId;
       final req = widget.pendingRequest!;
@@ -168,34 +191,33 @@ class _SearchScreenState extends State<SearchScreen> {
       _activeWatchlistId = null;
       _searchingTorrents = false;
       _hasSearchedTorrents = false;
-      _onlyActiveSeeders = false;
-      _minTenSeeders = false;
-      _excludeCam = true;
-      _maxSizeGb = null;
-      _resolutionFilters.clear();
-      _formatFilters.clear();
-      _sortMode = _SortMode.seeders;
+      // Preserve user's persisted filters and restore configured default sort!
+      _sortMode = _sortModeFromKey(widget.storage.settings.defaultSortMode);
     });
     _infoFocus.requestFocus();
   }
 
-  bool get _hasAnyTagFilters =>
-      _onlyActiveSeeders ||
-      _minTenSeeders ||
-      _excludeCam ||
-      _maxSizeGb != null ||
-      _resolutionFilters.isNotEmpty ||
-      _formatFilters.isNotEmpty;
+  void _updateFilters(SavedSearchFilters next) {
+    setState(() => _filters = next);
+    widget.storage.updateSettings(
+      widget.storage.settings.copyWith(savedFilters: next),
+    );
+  }
+
+  List<String> _toggleInList(List<String> current, String value, bool selected) {
+    final next = List<String>.from(current);
+    if (selected) {
+      if (!next.contains(value)) next.add(value);
+    } else {
+      next.remove(value);
+    }
+    return next;
+  }
+
+  bool get _hasAnyTagFilters => _filters.hasAny;
 
   void _clearAllTagFilters() {
-    setState(() {
-      _onlyActiveSeeders = false;
-      _minTenSeeders = false;
-      _excludeCam = false;
-      _maxSizeGb = null;
-      _resolutionFilters.clear();
-      _formatFilters.clear();
-    });
+    _updateFilters(SavedSearchFilters.cleared);
   }
 
   // -------------------------------------------------------------------
@@ -378,53 +400,8 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  bool _matchesTagFilters(TorrentResult item) {
-    if (_onlyActiveSeeders && item.seeders <= 0) return false;
-    if (_minTenSeeders && item.seeders < 10) return false;
-
-    final hay = '${item.title} ${item.quality} ${item.qualityTags.join(' ')}'.toLowerCase();
-
-    if (_excludeCam &&
-        (hay.contains('cam/ts') ||
-            RegExp(r'\b(hdcam|camrip|cam|telesync|hdts|ts)\b').hasMatch(hay))) {
-      return false;
-    }
-
-    if (_maxSizeGb != null) {
-      final maxBytes = _maxSizeGb! * 1024 * 1024 * 1024;
-      if (item.sizeBytes <= 0 || item.sizeBytes > maxBytes) return false;
-    }
-
-    if (_resolutionFilters.isNotEmpty) {
-      final matchedRes = _resolutionFilters.any((res) {
-        if (res == '4K') return hay.contains('2160p') || hay.contains('4k') || hay.contains('uhd');
-        return hay.contains(res.toLowerCase());
-      });
-      if (!matchedRes) return false;
-    }
-
-    if (_formatFilters.isNotEmpty) {
-      final matchedFmt = _formatFilters.any((fmt) {
-        final f = fmt.toLowerCase();
-        if (f == 'h.264 / x264') {
-          return hay.contains('x264') ||
-              hay.contains('h.264') ||
-              hay.contains('h264') ||
-              RegExp(r'\bavc\b').hasMatch(hay);
-        }
-        if (f == 'x265') return hay.contains('x265') || hay.contains('hevc') || hay.contains('265');
-        if (f == 'bluray') {
-          return hay.contains('bluray') || hay.contains('blu-ray') || hay.contains('bdrip');
-        }
-        if (f == 'webrip') return hay.contains('webrip') || hay.contains('web-rip');
-        if (f == 'web-dl') return hay.contains('web-dl') || hay.contains('webdl');
-        return hay.contains(f);
-      });
-      if (!matchedFmt) return false;
-    }
-
-    return true;
-  }
+  bool _matchesTagFilters(TorrentResult item) =>
+      ReleaseParser.matchesTagFilters(item, _filters);
 
   List<TorrentResult> get _filteredAndSortedResults {
     final list = _results.where(_matchesTagFilters).toList();
@@ -861,7 +838,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(height: 8),
                       Text(
                         '${l10n.t('no_filtered_results', {'count': '${_results.length}'})}'
-                        '${_excludeCam ? l10n.t('cam_excluded_note') : ''}.',
+                        '${_filters.excludeCam ? l10n.t('cam_excluded_note') : ''}.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
@@ -1451,7 +1428,33 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// Quick filters organized cleanly by category (NO language filter).
+  static const List<String> _advancedVideoFormats = [
+    'HDTV',
+    'DVDRip',
+    'REMUX',
+    'Dolby Vision',
+    'HDR10+',
+    '10-bit',
+    'IMAX',
+    '60fps',
+  ];
+  static const List<String> _advancedVersions = ['TRUEFRENCH / VFF', 'VFQ', 'VOSTFR'];
+
+  int get _advancedActiveCount {
+    var count = 0;
+    for (final f in _filters.formats) {
+      if (_advancedVideoFormats.contains(f)) count++;
+    }
+    for (final v in _filters.versions) {
+      if (_advancedVersions.contains(v)) count++;
+    }
+    count += _filters.audio.length + _filters.editions.length + _filters.catalog.length;
+    if (_filters.exclude3d) count++;
+    if (_filters.onlyDirectTorrent) count++;
+    return count;
+  }
+
+  /// Persistent quick filters organized by category + collapsible "+ More filters" for niche tags.
   Widget _buildCategorizedFiltersCard(AppL10n l10n, int visibleCount) {
     Widget categoryRow(String title, List<Widget> chips) {
       return Padding(
@@ -1482,9 +1485,11 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
+    final advCount = _advancedActiveCount;
+
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1511,35 +1516,40 @@ class _SearchScreenState extends State<SearchScreen> {
             const SizedBox(height: 10),
             categoryRow(l10n.t('cat_availability'), [
               FilterChip(
-                selected: _onlyActiveSeeders,
-                onSelected: (v) => setState(() => _onlyActiveSeeders = v),
+                selected: _filters.onlyActiveSeeders,
+                onSelected: (v) => _updateFilters(_filters.copyWith(onlyActiveSeeders: v)),
                 label: Text(l10n.t('active_seeders'), style: const TextStyle(fontSize: 12)),
               ),
               FilterChip(
-                selected: _minTenSeeders,
-                onSelected: (v) => setState(() => _minTenSeeders = v),
+                selected: _filters.minTenSeeders,
+                onSelected: (v) => _updateFilters(_filters.copyWith(minTenSeeders: v)),
                 label: Text(l10n.t('min_10_seeders'), style: const TextStyle(fontSize: 12)),
+              ),
+              FilterChip(
+                selected: _filters.minFiftySeeders,
+                onSelected: (v) => _updateFilters(_filters.copyWith(minFiftySeeders: v)),
+                label: Text(l10n.t('min_50_seeders'), style: const TextStyle(fontSize: 12)),
               ),
             ]),
             categoryRow(l10n.t('cat_max_size'), [
-              for (final gb in [2, 5, 10])
+              for (final gb in [1, 2, 5, 10, 20])
                 FilterChip(
-                  selected: _maxSizeGb == gb,
-                  onSelected: (v) => setState(() => _maxSizeGb = v ? gb : null),
+                  selected: _filters.maxSizeGb == gb,
+                  onSelected: (v) => _updateFilters(
+                    v ? _filters.copyWith(maxSizeGb: gb) : _filters.copyWith(clearMaxSize: true),
+                  ),
                   label: Text('< $gb GB', style: const TextStyle(fontSize: 12)),
                 ),
             ]),
             categoryRow(l10n.t('cat_resolution'), [
-              for (final res in ['4K', '1080p', '720p'])
+              for (final res in ['4K', '1080p', '720p', '480p / SD'])
                 FilterChip(
-                  selected: _resolutionFilters.contains(res),
-                  onSelected: (v) => setState(() {
-                    if (v) {
-                      _resolutionFilters.add(res);
-                    } else {
-                      _resolutionFilters.remove(res);
-                    }
-                  }),
+                  selected: _filters.resolutions.contains(res),
+                  onSelected: (v) => _updateFilters(
+                    _filters.copyWith(
+                      resolutions: _toggleInList(_filters.resolutions, res, v),
+                    ),
+                  ),
                   label: Text(res, style: const TextStyle(fontSize: 12)),
                 ),
             ]),
@@ -1551,27 +1561,148 @@ class _SearchScreenState extends State<SearchScreen> {
                 'HDRip',
                 'H.264 / x264',
                 'x265',
+                'AV1',
                 'HDR',
+                'LIGHT / mHD',
               ])
                 FilterChip(
-                  selected: _formatFilters.contains(fmt),
-                  onSelected: (v) => setState(() {
-                    if (v) {
-                      _formatFilters.add(fmt);
-                    } else {
-                      _formatFilters.remove(fmt);
-                    }
-                  }),
+                  selected: _filters.formats.contains(fmt),
+                  onSelected: (v) => _updateFilters(
+                    _filters.copyWith(
+                      formats: _toggleInList(_filters.formats, fmt, v),
+                    ),
+                  ),
                   label: Text(fmt, style: const TextStyle(fontSize: 12)),
+                ),
+            ]),
+            categoryRow(l10n.t('cat_version_lang'), [
+              for (final ver in ['MULTI', 'FRENCH', 'VO', 'ENGLISH'])
+                FilterChip(
+                  selected: _filters.versions.contains(ver),
+                  onSelected: (v) => _updateFilters(
+                    _filters.copyWith(
+                      versions: _toggleInList(_filters.versions, ver, v),
+                    ),
+                  ),
+                  label: Text(ver, style: const TextStyle(fontSize: 12)),
                 ),
             ]),
             categoryRow(l10n.t('cat_quality'), [
               FilterChip(
-                selected: _excludeCam,
-                onSelected: (v) => setState(() => _excludeCam = v),
+                selected: _filters.excludeCam,
+                onSelected: (v) => _updateFilters(_filters.copyWith(excludeCam: v)),
                 label: Text(l10n.t('exclude_cam'), style: const TextStyle(fontSize: 12)),
               ),
+              TextButton.icon(
+                key: const Key('toggle_more_filters_btn'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => setState(() => _showMoreFilters = !_showMoreFilters),
+                icon: Icon(
+                  _showMoreFilters ? Icons.expand_less : Icons.tune,
+                  size: 16,
+                  color: advCount > 0 ? const Color(0xFF38BDF8) : null,
+                ),
+                label: Text(
+                  _showMoreFilters
+                      ? l10n.t('more_filters_hide')
+                      : (advCount > 0
+                          ? l10n.t('more_filters_active', {'count': '$advCount'})
+                          : l10n.t('more_filters_show')),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: advCount > 0 ? FontWeight.w700 : FontWeight.w500,
+                    color: advCount > 0 ? const Color(0xFF38BDF8) : null,
+                  ),
+                ),
+              ),
             ]),
+            if (_showMoreFilters) ...[
+              const Divider(height: 14),
+              categoryRow(l10n.t('cat_video_adv'), [
+                for (final fmt in _advancedVideoFormats)
+                  FilterChip(
+                    selected: _filters.formats.contains(fmt),
+                    onSelected: (v) => _updateFilters(
+                      _filters.copyWith(
+                        formats: _toggleInList(_filters.formats, fmt, v),
+                      ),
+                    ),
+                    label: Text(fmt, style: const TextStyle(fontSize: 12)),
+                  ),
+              ]),
+              categoryRow(l10n.t('cat_audio'), [
+                for (final a in [
+                  'Dolby Atmos',
+                  'TrueHD',
+                  'DTS / DTS-HD',
+                  'DD5.1 / AC3',
+                  '5.1',
+                  '7.1',
+                  'AAC',
+                ])
+                  FilterChip(
+                    selected: _filters.audio.contains(a),
+                    onSelected: (v) => _updateFilters(
+                      _filters.copyWith(
+                        audio: _toggleInList(_filters.audio, a, v),
+                      ),
+                    ),
+                    label: Text(a, style: const TextStyle(fontSize: 12)),
+                  ),
+              ]),
+              categoryRow(l10n.t('cat_version_adv'), [
+                for (final ver in _advancedVersions)
+                  FilterChip(
+                    selected: _filters.versions.contains(ver),
+                    onSelected: (v) => _updateFilters(
+                      _filters.copyWith(
+                        versions: _toggleInList(_filters.versions, ver, v),
+                      ),
+                    ),
+                    label: Text(ver, style: const TextStyle(fontSize: 12)),
+                  ),
+              ]),
+              categoryRow(l10n.t('cat_edition'), [
+                for (final ed in ['Complete / Pack', 'Extended / Uncut', 'PROPER / REPACK'])
+                  FilterChip(
+                    selected: _filters.editions.contains(ed),
+                    onSelected: (v) => _updateFilters(
+                      _filters.copyWith(
+                        editions: _toggleInList(_filters.editions, ed, v),
+                      ),
+                    ),
+                    label: Text(ed, style: const TextStyle(fontSize: 12)),
+                  ),
+              ]),
+              categoryRow(l10n.t('cat_catalog'), [
+                for (final cat in ['FLAC / Lossless', 'MP3', 'EPUB / PDF', 'CBR / CBZ'])
+                  FilterChip(
+                    selected: _filters.catalog.contains(cat),
+                    onSelected: (v) => _updateFilters(
+                      _filters.copyWith(
+                        catalog: _toggleInList(_filters.catalog, cat, v),
+                      ),
+                    ),
+                    label: Text(cat, style: const TextStyle(fontSize: 12)),
+                  ),
+              ]),
+              categoryRow(l10n.t('cat_options_adv'), [
+                FilterChip(
+                  selected: _filters.exclude3d,
+                  onSelected: (v) => _updateFilters(_filters.copyWith(exclude3d: v)),
+                  label: Text(l10n.t('exclude_3d'), style: const TextStyle(fontSize: 12)),
+                ),
+                FilterChip(
+                  selected: _filters.onlyDirectTorrent,
+                  onSelected: (v) => _updateFilters(_filters.copyWith(onlyDirectTorrent: v)),
+                  label: Text(l10n.t('direct_torrent_only'), style: const TextStyle(fontSize: 12)),
+                ),
+              ]),
+            ],
           ],
         ),
       ),

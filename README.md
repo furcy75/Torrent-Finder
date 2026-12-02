@@ -54,13 +54,16 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 2. **Editable Torrent Search**: click any localized title (or season tag) to populate the **Torrent Search** box, then freely edit or append extra keywords (`FRENCH`, `1080p`, `S02E01`, year...) before running the search.
 3. **One-Click Reset** to start a fresh search from scratch.
 
-### 🏷️ Quick Filters, Result Language Flags & Secure NFO Viewer
+### 🏷️ Persistent Quick Filters, Default Sort & Secure NFO Viewer
+- **Saved filters & default sort**: every filter you toggle is automatically persisted in your settings (kept across searches and restarts), and you can pick your **Default Sort** (`Seeders`, `Date ↓`, `Date ↑`, `Quality`, `Size ↓`, `Size ↑`) in **⚙️ Settings**.
 - **Row-grouped quick filters**:
-  - **Availability**: `▲ Active seeders`, `🔥 ≥ 10 seeders`
-  - **Max size**: `< 2 GB`, `< 5 GB`, `< 10 GB`
-  - **Resolution**: `4K`, `1080p`, `720p`
-  - **Source & Codec**: `BluRay`, `WEB-DL`, `WEBRip`, `HDRip`, `H.264 / x264`, `x265`, `HDR`
+  - **Availability**: `▲ Active seeders`, `🔥 ≥ 10 seeders`, `🚀 ≥ 50 seeders`
+  - **Max size**: `< 1 GB`, `< 2 GB`, `< 5 GB`, `< 10 GB`, `< 20 GB`
+  - **Resolution**: `4K`, `1080p`, `720p`, `480p / SD`
+  - **Source & Codec**: `BluRay`, `WEB-DL`, `WEBRip`, `HDRip`, `H.264 / x264`, `x265`, `AV1`, `HDR`, `LIGHT / mHD`
+  - **Version / Lang**: `MULTI`, `FRENCH`, `VO`, `ENGLISH`
   - **Quality**: `🚫 Exclude CAM/TS` *(enabled by default)*
+  - **+ More filters *(collapsible)***: `HDTV`, `DVDRip`, `REMUX`, `Dolby Vision`, `HDR10+`, `10-bit`, `IMAX`, `60fps`, Audio (`Dolby Atmos`, `TrueHD`, `DTS / DTS-HD`, `DD5.1 / AC3`, `5.1`, `7.1`, `AAC`), `TRUEFRENCH / VFF`, `VFQ`, `VOSTFR`, Editions (`Complete / Pack`, `Extended / Uncut`, `PROPER / REPACK`), Music & Books (`FLAC / Lossless`, `MP3`, `EPUB / PDF`, `CBR / CBZ`), `🚫 Exclude 3D`, `✅ Direct .torrent`.
 - **Language Flags in Results**: whenever languages (`FR`, `EN`, `ES`, `DE`, `NL`, `IT`, `MULTI`...) are present in torrent metadata, crisp vector country flags are displayed directly on each result card.
 - **Plain-text NFO / Details Viewer**: displays NFO/MediaInfo safely in monospace text with zero HTML/JS execution.
 
