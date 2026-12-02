@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safetorrent/models/app_settings.dart';
+import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/models/torrent_result.dart';
+import 'package:safetorrent/models/watchlist_item.dart';
 import 'package:safetorrent/services/custom_site_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
@@ -701,6 +703,36 @@ void main() {
       expect(sanitized.maxSizeGb, isNull);
       expect(sanitized.formats, equals(['AV1']));
       expect(sanitized.versions, equals(['MULTI']));
+    });
+
+    test('persists WatchlistItem with MediaType.other and lastCheckedAt', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_watch_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+
+      final checkedAt = DateTime.utc(2026, 12, 2, 22, 30);
+      final storage = LocalStorageService(overrideDirectory: tmpDir);
+      await storage.load();
+      await storage.addToWatchlist(
+        WatchlistItem(
+          id: 'w_other_1',
+          titleFr: 'Ubuntu 24.04 LTS',
+          mediaType: MediaType.other,
+          languages: const [LanguageFilter.all],
+          found: true,
+          lastResultCount: 14,
+          createdAt: checkedAt,
+          lastCheckedAt: checkedAt,
+        ),
+      );
+
+      final reloaded = LocalStorageService(overrideDirectory: tmpDir);
+      await reloaded.load();
+      expect(reloaded.watchlist.length, equals(1));
+      expect(reloaded.watchlist.first.mediaType, equals(MediaType.other));
+      expect(reloaded.watchlist.first.lastCheckedAt, equals(checkedAt));
+      expect(reloaded.watchlist.first.lastResultCount, equals(14));
     });
   });
 }

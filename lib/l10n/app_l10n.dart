@@ -73,6 +73,14 @@ class AppL10n {
     'en': {
       'sort_date_desc': 'Sort: Date ↓ (newest)',
       'sort_date_asc': 'Sort: Date ↑ (oldest)',
+      'watchlist_title': '📌 Watchlist & Saved Searches',
+      'watchlist_subtitle':
+          'Movies, TV series, and any other searches saved locally with last search date.',
+      'watchlist_empty': 'No searches saved yet.',
+      'chip_other': '📦 Other',
+      'add_other_watch': 'Add another search (software, music, book, game...)',
+      'last_searched_at': 'Last search: {date}',
+      'never_searched': 'Not searched yet',
       'settings_prefs_section': '🎛️ Default Sort & Saved Filters',
       'settings_default_sort': 'Default search sort order',
       'settings_saved_filters_summary': '{count} saved filter(s) active',
@@ -145,6 +153,14 @@ class AppL10n {
     'fr': {
       'sort_date_desc': 'Tri : Date ↓ (récent)',
       'sort_date_asc': 'Tri : Date ↑ (ancien)',
+      'watchlist_title': '📌 À rechercher plus tard & Historique',
+      'watchlist_subtitle':
+          'Films, séries ou autres recherches sauvegardés localement avec date de dernière recherche.',
+      'watchlist_empty': 'Aucune recherche enregistrée pour le moment.',
+      'chip_other': '📦 Autre',
+      'add_other_watch': 'Ajouter une autre recherche (logiciel, musique, livre, jeu...)',
+      'last_searched_at': 'Dernière recherche : {date}',
+      'never_searched': 'Pas encore recherché',
       'settings_prefs_section': '🎛️ Tri par défaut & Filtres mémorisés',
       'settings_default_sort': 'Tri par défaut des résultats',
       'settings_saved_filters_summary': '{count} filtre(s) mémorisé(s) actif(s)',
@@ -217,6 +233,14 @@ class AppL10n {
     'es': {
       'sort_date_desc': 'Orden: Fecha ↓ (reciente)',
       'sort_date_asc': 'Orden: Fecha ↑ (antiguo)',
+      'watchlist_title': '📌 Más tarde e Historial',
+      'watchlist_subtitle':
+          'Películas, series u otras búsquedas guardadas localmente con la fecha de última búsqueda.',
+      'watchlist_empty': 'No hay búsquedas guardadas todavía.',
+      'chip_other': '📦 Otro',
+      'add_other_watch': 'Añadir otra búsqueda (software, música, libro, juego...)',
+      'last_searched_at': 'Última búsqueda: {date}',
+      'never_searched': 'Aún sin buscar',
       'settings_prefs_section': '🎛️ Orden por defecto y Filtros guardados',
       'settings_default_sort': 'Orden por defecto de resultados',
       'settings_saved_filters_summary': '{count} filtro(s) guardado(s) activo(s)',
@@ -289,6 +313,14 @@ class AppL10n {
     'de': {
       'sort_date_desc': 'Sortierung: Datum ↓ (neu)',
       'sort_date_asc': 'Sortierung: Datum ↑ (alt)',
+      'watchlist_title': '📌 Merkliste & Gespeicherte Suchen',
+      'watchlist_subtitle':
+          'Filme, Serien und andere Suchen lokal gespeichert mit Datum der letzten Suche.',
+      'watchlist_empty': 'Noch keine Suchen gespeichert.',
+      'chip_other': '📦 Sonstiges',
+      'add_other_watch': 'Andere Suche hinzufügen (Software, Musik, Buch, Spiel...)',
+      'last_searched_at': 'Letzte Suche: {date}',
+      'never_searched': 'Noch nicht gesucht',
       'settings_prefs_section': '🎛️ Standard-Sortierung & Gespeicherte Filter',
       'settings_default_sort': 'Standard-Sortierung der Ergebnisse',
       'settings_saved_filters_summary': '{count} gespeicherte(r) Filter aktiv',
@@ -361,6 +393,14 @@ class AppL10n {
     'nl': {
       'sort_date_desc': 'Sorteren: Datum ↓ (nieuw)',
       'sort_date_asc': 'Sorteren: Datum ↑ (oud)',
+      'watchlist_title': '📌 Later bekijken & Opgeslagen zoekopdrachten',
+      'watchlist_subtitle':
+          'Films, series en andere zoekopdrachten lokaal opgeslagen met datum van laatste zoekopdracht.',
+      'watchlist_empty': 'Nog geen zoekopdrachten opgeslagen.',
+      'chip_other': '📦 Overig',
+      'add_other_watch': 'Andere zoekopdracht toevoegen (software, muziek, boek, game...)',
+      'last_searched_at': 'Laatste zoekopdracht: {date}',
+      'never_searched': 'Nog niet gezocht',
       'settings_prefs_section': '🎛️ Standaard sortering & Opgeslagen filters',
       'settings_default_sort': 'Standaard sorteervolgorde',
       'settings_saved_filters_summary': '{count} opgeslagen filter(s) actief',
@@ -433,6 +473,14 @@ class AppL10n {
     'it': {
       'sort_date_desc': 'Ordina: Data ↓ (recenti)',
       'sort_date_asc': 'Ordina: Data ↑ (meno recenti)',
+      'watchlist_title': '📌 Più tardi e Ricerche salvate',
+      'watchlist_subtitle':
+          'Film, serie TV e altre ricerche salvate localmente con data dell\'ultima ricerca.',
+      'watchlist_empty': 'Nessuna ricerca salvata al momento.',
+      'chip_other': '📦 Altro',
+      'add_other_watch': 'Aggiungi un\'altra ricerca (software, musica, libro, gioco...)',
+      'last_searched_at': 'Ultima ricerca: {date}',
+      'never_searched': 'Non ancora cercato',
       'settings_prefs_section': '🎛️ Ordinamento predefinito e Filtri salvati',
       'settings_default_sort': 'Ordinamento predefinito dei risultati',
       'settings_saved_filters_summary': '{count} filtro/i salvato/i attivo/i',

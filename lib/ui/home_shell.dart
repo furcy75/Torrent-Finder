@@ -54,7 +54,6 @@ class _HomeShellState extends State<HomeShell> {
   final Set<String> _manuallyCancelledTransferIds = {};
   Timer? _completionPollTimer;
   bool _pollingCompletion = false;
-  bool _completionPopupOpen = false;
 
   @override
   void initState() {
@@ -205,43 +204,33 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  Future<void> _showDiscreetDownloadFinishedPopup() async {
-    if (!mounted || _completionPopupOpen) return;
-    _completionPopupOpen = true;
+  void _showDiscreetDownloadFinishedPopup() {
+    if (!mounted) return;
     final l10n = AppL10n.of(context);
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF111C33),
-          title: Row(
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF14532D),
+          content: Row(
             children: [
-              const Icon(Icons.check_circle_outline, color: Color(0xFF22C55E), size: 28),
+              const Icon(Icons.check_circle_outline, color: Color(0xFF86EFAC), size: 20),
               const SizedBox(width: 10),
-              Expanded(child: Text(l10n.t('dl_done_title'))),
+              Expanded(
+                child: Text(
+                  l10n.t('dl_done_title'),
+                  style: const TextStyle(
+                    color: Color(0xFFECFDF5),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ],
           ),
-          content: Text(l10n.t('dl_done_body')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(l10n.t('close')),
-            ),
-            if (_tabIndex != 2)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _openSeedrTab(refresh: true);
-                },
-                icon: const Icon(Icons.cloud_done_outlined, size: 17),
-                label: Text(l10n.t('open_seedr')),
-              ),
-          ],
         ),
       );
-    } finally {
-      _completionPopupOpen = false;
-    }
   }
 
   // -------------------------------------------------------------------
@@ -275,9 +264,14 @@ class _HomeShellState extends State<HomeShell> {
               final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
               if (!ok) {
                 await Clipboard.setData(const ClipboardData(text: HomeShell.sponsorUrl));
-                messenger.showSnackBar(
-                  SnackBar(content: Text(l10n.t('donate_copied'))),
-                );
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      duration: const Duration(seconds: 2),
+                      content: Text(l10n.t('donate_copied')),
+                    ),
+                  );
               }
             },
             icon: const Icon(Icons.favorite_outline, size: 17),

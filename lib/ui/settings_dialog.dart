@@ -284,7 +284,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
     final l10n = AppL10n.of(context);
     final payload = CustomSiteConfig.encodeListJson(_draft.customSites);
     await Clipboard.setData(ClipboardData(text: payload));
-    messenger.showSnackBar(SnackBar(content: Text(l10n.t('custom_site_exported'))));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(l10n.t('custom_site_exported')),
+        ),
+      );
   }
 
   Future<void> _importCustomSites() async {
@@ -325,7 +332,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
     if (confirmed != true || !mounted) return;
     final imported = CustomSiteConfig.decodeListJson(pasted);
     if (imported.isEmpty) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.t('custom_site_invalid_json'))));
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(l10n.t('custom_site_invalid_json')),
+          ),
+        );
       return;
     }
 
@@ -339,9 +353,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
       }
     }
     setState(() => _draft = _draft.copyWith(customSites: merged));
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.t('custom_site_imported', {'count': '$addedCount'}))),
-    );
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(l10n.t('custom_site_imported', {'count': '$addedCount'})),
+        ),
+      );
   }
 
   Widget _miniBadge(String label, Color bg, Color fg) {

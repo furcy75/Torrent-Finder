@@ -69,7 +69,7 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 ### ☁️ Live Seedr.cc Integration (One or More Accounts & Discreet Alerts)
 - **One or More Seedr Accounts**: sign in with **Email & Password** (only the OAuth token is saved locally — passwords are never stored).
 - **Quota & Active Transfer Picker**: before sending a Magnet link or sanitized `.torrent` file, **Torrent Seeder** checks each account's live free space and indicates whether a **download is currently in progress**, letting you **manually choose** which account to use.
-- **Discreet Download Complete Popup**: displays a clean privacy-friendly alert (**"File downloaded"**, without revealing any filename or details) as soon as a Seedr transfer finishes.
+- **Discreet 2-Second Download Notification**: displays a clean 2-second floating notification (**"File downloaded"**, no modal popup and zero file details) as soon as a Seedr transfer finishes.
 - **Live Account Management**: switch accounts, view storage quota, monitor active transfers, browse folders/files, open direct HTTPS downloads, download folder ZIPs, copy direct URLs (VLC), and delete items in one tap.
 
 ### 📌 Watchlist (No Cluttered History)

@@ -1,6 +1,7 @@
 enum MediaType {
   movie('movie', 'Film'),
-  series('series', 'Série');
+  series('series', 'Série'),
+  other('other', 'Autre');
 
   const MediaType(this.code, this.label);
 

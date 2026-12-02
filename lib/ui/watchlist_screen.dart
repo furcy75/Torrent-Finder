@@ -43,8 +43,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     final notes = _notesCtrl.text.trim();
 
     MovieSuggestion? resolved;
-    final hits = await _allocineService.resolveTitles(title, mediaType: _manualType, limit: 1);
-    if (hits.isNotEmpty) resolved = hits.first;
+    if (_manualType != MediaType.other) {
+      final hits = await _allocineService.resolveTitles(title, mediaType: _manualType, limit: 1);
+      if (hits.isNotEmpty) resolved = hits.first;
+    }
 
     await widget.storage.addToWatchlist(
       WatchlistItem(
@@ -74,6 +76,16 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     }
   }
 
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final y = local.year.toString().padLeft(4, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    return '$d/$m/$y $h:$min';
+  }
+
   Future<void> _refreshSeriesDate(WatchlistItem item) async {
     final l10n = AppL10n.of(context);
     setState(() => _refreshingIds.add(item.id));
@@ -96,18 +108,21 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     if (mounted) {
       setState(() => _refreshingIds.remove(item.id));
       widget.onDataChanged();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            info?.nextSeasonInfo != null
-                ? '${item.titleFr} : ${info!.nextSeasonInfo}'
-                : l10n.t('schedule_checked', {
-                    'title': item.titleFr,
-                    'status': info?.status ?? l10n.t('no_new_date'),
-                  }),
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              info?.nextSeasonInfo != null
+                  ? '${item.titleFr} : ${info!.nextSeasonInfo}'
+                  : l10n.t('schedule_checked', {
+                      'title': item.titleFr,
+                      'status': info?.status ?? l10n.t('no_new_date'),
+                    }),
+            ),
           ),
-        ),
-      );
+        );
     }
   }
 
@@ -128,6 +143,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   }
 
   Widget _posterFallback(MediaType type) {
+    final icon = switch (type) {
+      MediaType.series => Icons.tv_outlined,
+      MediaType.other => Icons.inventory_2_outlined,
+      MediaType.movie => Icons.movie_outlined,
+    };
     return Container(
       width: 54,
       height: 80,
@@ -136,11 +156,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: const Color(0xFF243559)),
       ),
-      child: Icon(
-        type == MediaType.series ? Icons.tv_outlined : Icons.movie_outlined,
-        color: const Color(0xFF94A3B8),
-        size: 26,
-      ),
+      child: Icon(icon, color: const Color(0xFF94A3B8), size: 26),
     );
   }
 
@@ -173,6 +189,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                   children: [
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         ChoiceChip(
                           selected: _manualType == MediaType.movie,
@@ -184,15 +201,22 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                           onSelected: (_) => setState(() => _manualType = MediaType.series),
                           label: Text(l10n.t('chip_series')),
                         ),
+                        ChoiceChip(
+                          selected: _manualType == MediaType.other,
+                          onSelected: (_) => setState(() => _manualType = MediaType.other),
+                          label: Text(l10n.t('chip_other')),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _titleCtrl,
                       decoration: InputDecoration(
-                        labelText: _manualType == MediaType.series
-                            ? l10n.t('add_series_watch')
-                            : l10n.t('add_movie_watch'),
+                        labelText: switch (_manualType) {
+                          MediaType.series => l10n.t('add_series_watch'),
+                          MediaType.other => l10n.t('add_other_watch'),
+                          MediaType.movie => l10n.t('add_movie_watch'),
+                        },
                         isDense: true,
                       ),
                     ),
@@ -242,6 +266,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Widget _buildWatchlistCard(AppL10n l10n, WatchlistItem item) {
     final isSeries = item.mediaType == MediaType.series;
     final refreshing = _refreshingIds.contains(item.id);
+    final typeLabel = switch (item.mediaType) {
+      MediaType.series => l10n.t('chip_series'),
+      MediaType.other => l10n.t('chip_other'),
+      MediaType.movie => l10n.t('chip_movie'),
+    };
+    final lastSearchLabel = item.lastCheckedAt != null
+        ? l10n.t('last_searched_at', {'date': _formatDateTime(item.lastCheckedAt!)})
+        : l10n.t('never_searched');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -282,9 +314,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                     runSpacing: 5,
                     children: [
                       _badge(
-                        isSeries ? l10n.t('chip_series') : l10n.t('chip_movie'),
+                        typeLabel,
                         const Color(0xFF1E293B),
                         const Color(0xFFCBD5E1),
+                      ),
+                      _badge(
+                        '🕒 $lastSearchLabel',
+                        const Color(0xFF0F172A),
+                        const Color(0xFF94A3B8),
                       ),
                       if (isSeries && item.seasonCount != null)
                         _badge(

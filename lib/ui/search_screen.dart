@@ -103,18 +103,28 @@ class _SearchScreenState extends State<SearchScreen> {
       _lastHandledTrigger = widget.triggerId;
       final req = widget.pendingRequest!;
       final media = req.movie;
-      _mediaType = media.mediaType;
-      _infoCtrl.text = media.titleFr;
-      _selectedMedia = media;
-      _skippedInfoStep = false;
-      _suggestions = [];
-      _hasLookedUpInfo = true;
       _activeWatchlistId = req.watchlistId;
-      _setTorrentQueryFromTitle(media.titleFr, year: media.year);
-      _performTorrentSearch();
+      if (media.mediaType == MediaType.other) {
+        _infoCtrl.clear();
+        _selectedMedia = null;
+        _skippedInfoStep = true;
+        _suggestions = [];
+        _hasLookedUpInfo = false;
+        _setTorrentQueryFromTitle(media.titleFr);
+        _performTorrentSearch();
+      } else {
+        _mediaType = media.mediaType;
+        _infoCtrl.text = media.titleFr;
+        _selectedMedia = media;
+        _skippedInfoStep = false;
+        _suggestions = [];
+        _hasLookedUpInfo = true;
+        _setTorrentQueryFromTitle(media.titleFr, year: media.year);
+        _performTorrentSearch();
 
-      if (media.posterUrl == null || media.posterUrl!.isEmpty) {
-        _silentlyEnrichPoster(media, req.watchlistId);
+        if (media.posterUrl == null || media.posterUrl!.isEmpty) {
+          _silentlyEnrichPoster(media, req.watchlistId);
+        }
       }
     }
   }
@@ -329,21 +339,31 @@ class _SearchScreenState extends State<SearchScreen> {
       settings: widget.storage.settings,
     );
 
-    if (_activeWatchlistId != null) {
-      final idx = widget.storage.watchlist.indexWhere((e) => e.id == _activeWatchlistId);
-      if (idx != -1) {
-        final item = widget.storage.watchlist[idx];
-        await widget.storage.updateWatchlistItem(
-          item.copyWith(
-            posterUrl: _selectedMedia?.posterUrl ?? item.posterUrl,
-            found: summary.results.isNotEmpty,
-            lastResultCount: summary.results.length,
-            lastCheckedAt: DateTime.now().toUtc(),
-          ),
-        );
-      }
-      _activeWatchlistId = null;
+    final nowUtc = DateTime.now().toUtc();
+    var matchedIdx = _activeWatchlistId != null
+        ? widget.storage.watchlist.indexWhere((e) => e.id == _activeWatchlistId)
+        : -1;
+    if (matchedIdx == -1) {
+      final lowQ = rawQuery.toLowerCase();
+      final lowSel = _selectedMedia?.titleFr.toLowerCase();
+      matchedIdx = widget.storage.watchlist.indexWhere(
+        (e) =>
+            e.titleFr.toLowerCase() == lowQ ||
+            (lowSel != null && e.titleFr.toLowerCase() == lowSel),
+      );
     }
+    if (matchedIdx != -1) {
+      final item = widget.storage.watchlist[matchedIdx];
+      await widget.storage.updateWatchlistItem(
+        item.copyWith(
+          posterUrl: _selectedMedia?.posterUrl ?? item.posterUrl,
+          found: summary.results.isNotEmpty,
+          lastResultCount: summary.results.length,
+          lastCheckedAt: nowUtc,
+        ),
+      );
+    }
+    _activeWatchlistId = null;
 
     if (!mounted) return;
     setState(() {
@@ -360,9 +380,9 @@ class _SearchScreenState extends State<SearchScreen> {
     final l10n = AppL10n.of(context);
     final m = overrideMedia ?? _selectedMedia;
     final titleFr = m?.titleFr ??
-        (_infoCtrl.text.trim().isNotEmpty
-            ? _infoCtrl.text.trim()
-            : _torrentQueryCtrl.text.trim());
+        (_torrentQueryCtrl.text.trim().isNotEmpty
+            ? _torrentQueryCtrl.text.trim()
+            : _infoCtrl.text.trim());
     if (titleFr.isEmpty) {
       _showSnack(l10n.t('enter_title_first'));
       return;
@@ -371,6 +391,7 @@ class _SearchScreenState extends State<SearchScreen> {
         (m != null && m.titleOriginal.toLowerCase() != titleFr.toLowerCase()
             ? m.titleOriginal
             : null);
+    final nowUtc = DateTime.now().toUtc();
 
     final added = await widget.storage.addToWatchlist(
       WatchlistItem(
@@ -380,7 +401,7 @@ class _SearchScreenState extends State<SearchScreen> {
         titleEn: m?.titleEn,
         titleEs: m?.titleEs,
         posterUrl: m?.posterUrl,
-        mediaType: m?.mediaType ?? _mediaType,
+        mediaType: m?.mediaType ?? MediaType.other,
         tvMazeId: m?.tvMazeId,
         seriesStatus: m?.seriesStatus,
         seasonCount: m?.seasonCount,
@@ -388,7 +409,10 @@ class _SearchScreenState extends State<SearchScreen> {
         nextReleaseDate: m?.nextReleaseDate,
         languages: const [LanguageFilter.all],
         year: m?.year,
-        createdAt: DateTime.now().toUtc(),
+        found: _hasSearchedTorrents && _results.isNotEmpty,
+        lastResultCount: _hasSearchedTorrents ? _results.length : 0,
+        createdAt: nowUtc,
+        lastCheckedAt: _hasSearchedTorrents ? nowUtc : null,
       ),
     );
     widget.onDataChanged();
@@ -446,7 +470,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(msg),
+        ),
+      );
   }
 
   Future<void> _openSandbox(TorrentResult item) async {
@@ -490,14 +521,14 @@ class _SearchScreenState extends State<SearchScreen> {
       await widget.storage.setActiveSeedrAccount(chosen.id);
       widget.onSeedrTransferStarted?.call(chosen.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.t('sent_to_seedr', {'account': chosen.displayName, 'msg': msg})),
-          action: widget.onOpenSeedr != null
-              ? SnackBarAction(label: l10n.t('open_seedr'), onPressed: widget.onOpenSeedr!)
-              : null,
-        ),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(l10n.t('sent_to_seedr', {'account': chosen.displayName, 'msg': msg})),
+          ),
+        );
     } catch (e) {
       _showSnack('$e');
     }

@@ -103,7 +103,14 @@ class _NfoDialogState extends State<NfoDialog> {
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
               await Clipboard.setData(ClipboardData(text: details.content));
-              messenger.showSnackBar(SnackBar(content: Text(l10n.t('nfo_copied'))));
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    duration: const Duration(seconds: 2),
+                    content: Text(l10n.t('nfo_copied')),
+                  ),
+                );
             },
             icon: const Icon(Icons.copy, size: 16),
             label: Text(l10n.t('copy')),
