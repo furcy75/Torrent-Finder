@@ -14,6 +14,7 @@ import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:safetorrent/services/seedr_service.dart';
 import 'package:safetorrent/services/thumbnail_service.dart';
+import 'package:safetorrent/services/video_preview_service.dart';
 
 void main() {
   final service = CustomSiteService();
@@ -715,6 +716,53 @@ void main() {
         'defaultSortMode': 'seeders',
       });
       expect(settings.defaultSortMode, equals('seeders'));
+    });
+
+    test('VideoPreviewService detects videos, skips samples, and launches VLC/mpv/Android fallback',
+        () async {
+      expect(VideoPreviewService.isVideoFile('Dune.2024.1080p.mkv'), isTrue);
+      expect(VideoPreviewService.isVideoFile('subtitles.srt'), isFalse);
+      expect(VideoPreviewService.isVideoFile('unknown.bin', playVideoFlag: true), isTrue);
+
+      final picked = VideoPreviewService.pickMainVideoFile(const [
+        SeedrFileEntry(folderFileId: '1', name: 'sample.mkv', sizeBytes: 50 * 1024 * 1024, playVideo: true),
+        SeedrFileEntry(folderFileId: '2', name: 'Movie.2024.1080p.mkv', sizeBytes: 1800 * 1024 * 1024, playVideo: true),
+        SeedrFileEntry(folderFileId: '3', name: 'Movie.2024.srt', sizeBytes: 45 * 1024),
+      ]);
+      expect(picked?.folderFileId, equals('2'));
+
+      // Windows launches VLC directly when installed
+      final launchedCmds = <(String, List<String>)>[];
+      final winPreview = VideoPreviewService(
+        platformOverride: 'windows',
+        fileExists: (p) => p == r'C:\Program Files\VideoLAN\VLC\vlc.exe',
+        findInPath: (_) async => null,
+        launchProcess: (exe, args) async => launchedCmds.add((exe, args)),
+        launchUri: (_) async => false,
+      );
+      final winRes = await winPreview.openVideoStream('https://cdn.seedr.cc/video.mkv');
+      expect(winRes.launched, isTrue);
+      expect(winRes.playerName, equals('VLC'));
+      expect(launchedCmds.single.$1, equals(r'C:\Program Files\VideoLAN\VLC\vlc.exe'));
+
+      // Android tries vlc:// first and falls back to HTTPS when VLC is absent
+      final triedUris = <String>[];
+      final androidPreview = VideoPreviewService(
+        platformOverride: 'android',
+        launchUri: (uri) async {
+          triedUris.add(uri.toString());
+          return uri.scheme == 'https';
+        },
+      );
+      final andRes = await androidPreview.openVideoStream('https://cdn.seedr.cc/video.mp4');
+      expect(andRes.launched, isTrue);
+      expect(andRes.playerName, equals('System'));
+      expect(triedUris.first, startsWith('vlc://'));
+      expect(triedUris.last, equals('https://cdn.seedr.cc/video.mp4'));
+
+      // Rejects non-HTTP(S) schemes
+      final bad = await winPreview.openVideoStream('file:///etc/passwd');
+      expect(bad.launched, isFalse);
     });
   });
 }

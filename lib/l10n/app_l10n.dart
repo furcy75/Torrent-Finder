@@ -165,6 +165,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': 'Remove from Seedr Wishlist?',
       'seedr_wishlist_remove_body': 'Remove “{title}” from your Seedr Wishlist?',
       'seedr_wishlist_removed': 'Removed “{title}” from Seedr Wishlist.',
+      'video_preview_btn': 'Video Preview',
+      'video_preview_loading': 'Preparing video stream...',
+      'video_preview_opened': '🎬 Video preview opened in {player}.',
+      'video_preview_no_video': 'No video file found inside this folder.',
     },
     'fr': {
       'sort_date_desc': 'Tri : Date ↓ (récent)',
@@ -261,6 +265,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': 'Supprimer de la Wishlist Seedr ?',
       'seedr_wishlist_remove_body': 'Retirer « {title} » de votre Wishlist Seedr ?',
       'seedr_wishlist_removed': '« {title} » retiré de la Wishlist Seedr.',
+      'video_preview_btn': 'Aperçu vidéo',
+      'video_preview_loading': 'Préparation du flux vidéo...',
+      'video_preview_opened': '🎬 Aperçu vidéo lancé dans {player}.',
+      'video_preview_no_video': 'Aucun fichier vidéo trouvé dans ce dossier.',
     },
     'es': {
       'sort_date_desc': 'Orden: Fecha ↓ (reciente)',
@@ -357,6 +365,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': '¿Eliminar de la Wishlist Seedr?',
       'seedr_wishlist_remove_body': '¿Quitar «{title}» de tu Wishlist de Seedr?',
       'seedr_wishlist_removed': '«{title}» eliminado de la Wishlist Seedr.',
+      'video_preview_btn': 'Vista previa de vídeo',
+      'video_preview_loading': 'Preparando flujo de vídeo...',
+      'video_preview_opened': '🎬 Vista previa abierta en {player}.',
+      'video_preview_no_video': 'No se encontró ningún vídeo en esta carpeta.',
     },
     'de': {
       'sort_date_desc': 'Sortierung: Datum ↓ (neu)',
@@ -453,6 +465,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': 'Aus Seedr-Wishlist entfernen?',
       'seedr_wishlist_remove_body': '„{title}“ aus deiner Seedr-Wishlist entfernen?',
       'seedr_wishlist_removed': '„{title}“ aus der Seedr-Wishlist entfernt.',
+      'video_preview_btn': 'Video-Vorschau',
+      'video_preview_loading': 'Videostream wird vorbereitet...',
+      'video_preview_opened': '🎬 Video-Vorschau in {player} geöffnet.',
+      'video_preview_no_video': 'Keine Videodatei in diesem Ordner gefunden.',
     },
     'nl': {
       'sort_date_desc': 'Sorteren: Datum ↓ (nieuw)',
@@ -549,6 +565,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': 'Uit Seedr-wishlist verwijderen?',
       'seedr_wishlist_remove_body': '“{title}” uit je Seedr-wishlist verwijderen?',
       'seedr_wishlist_removed': '“{title}” verwijderd uit Seedr-wishlist.',
+      'video_preview_btn': 'Video-preview',
+      'video_preview_loading': 'Videostream voorbereiden...',
+      'video_preview_opened': '🎬 Video-preview geopend in {player}.',
+      'video_preview_no_video': 'Geen videobestand gevonden in deze map.',
     },
     'it': {
       'sort_date_desc': 'Ordina: Data ↓ (recenti)',
@@ -645,6 +665,10 @@ class AppL10n {
       'seedr_wishlist_remove_title': 'Rimuovere dalla Wishlist Seedr?',
       'seedr_wishlist_remove_body': 'Rimuovere “{title}” dalla tua Wishlist Seedr?',
       'seedr_wishlist_removed': '“{title}” rimosso dalla Wishlist Seedr.',
+      'video_preview_btn': 'Anteprima video',
+      'video_preview_loading': 'Preparazione dello stream video...',
+      'video_preview_opened': '🎬 Anteprima video aperta in {player}.',
+      'video_preview_no_video': 'Nessun file video trovato in questa cartella.',
     },
   };
 

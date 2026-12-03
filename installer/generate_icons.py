@@ -144,6 +144,12 @@ def generate_android() -> None:
                 'android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"',
                 1,
             )
+        if 'android:scheme="vlc"' not in text and "<queries>" in text:
+            text = text.replace(
+                "<queries>",
+                '<queries>\n        <intent>\n            <action android:name="android.intent.action.VIEW" />\n            <data android:scheme="vlc" />\n        </intent>',
+                1,
+            )
         manifest.write_text(text, encoding="utf-8")
 
     print("Generated high-visibility Android adaptive & legacy launcher icons.")

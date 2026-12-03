@@ -73,7 +73,7 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 - **Seedr Wishlist Manager**: view your Seedr account's Wishlist live, start downloading any wishlisted item in one tap, copy it into the local queue, or remove it cleanly.
 - **Quota & Active Transfer Picker**: before sending a Magnet link or sanitized `.torrent` file, **Torrent Seeder** checks each account's live free space and indicates whether a **download is currently in progress**, letting you **manually choose** which account to use.
 - **Discreet 2-Second Download Notification**: displays a clean 2-second floating notification (**"File downloaded"**, no modal popup and zero file details) as soon as a Seedr transfer finishes.
-- **Live Account Management**: switch accounts, view storage quota, monitor active transfers, browse folders/files, open direct HTTPS downloads, download folder ZIPs, copy direct URLs (VLC), and delete items in one tap.
+- **Live Account Management & Instant Video Preview**: switch accounts, view storage quota, monitor active transfers, browse folders/files, stream **video previews directly in VLC / mpv / system player** (0 extra MB), open direct HTTPS downloads, download folder ZIPs, copy direct URLs, and delete items in one tap.
 
 ### 📌 Watchlist (No Cluttered History)
 - No unnecessary search history is stored.

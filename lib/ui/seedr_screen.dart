@@ -8,6 +8,7 @@ import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:safetorrent/services/seedr_service.dart';
+import 'package:safetorrent/services/video_preview_service.dart';
 import 'package:safetorrent/ui/sandbox_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -327,6 +328,57 @@ class _SeedrScreenState extends State<SeedrScreen> {
         _showSnack(l10n.t('https_copied'));
       } else {
         await _openExternalUrl(url);
+      }
+    } catch (e) {
+      _showSnack('$e');
+    }
+  }
+
+  final VideoPreviewService _videoPreview = VideoPreviewService();
+
+  Future<void> _previewVideoFile(SeedrFileEntry file) async {
+    final l10n = AppL10n.of(context);
+    try {
+      _showSnack(l10n.t('video_preview_loading'));
+      final url = await _seedr.fetchFileDownloadUrl(file.folderFileId);
+      if (!mounted) return;
+      final res = await _videoPreview.openVideoStream(url);
+      if (!mounted) return;
+      if (res.launched) {
+        _showSnack(
+          l10n.t('video_preview_opened', {'player': res.playerName ?? 'Player'}),
+        );
+      } else {
+        await Clipboard.setData(ClipboardData(text: url));
+        _showSnack(l10n.t('browser_open_failed'));
+      }
+    } catch (e) {
+      _showSnack('$e');
+    }
+  }
+
+  Future<void> _previewFolderVideo(SeedrFolderEntry folder) async {
+    final l10n = AppL10n.of(context);
+    try {
+      _showSnack(l10n.t('video_preview_loading'));
+      final sub = await _seedr.listContents(folderId: folder.id);
+      if (!mounted) return;
+      final mainVideo = VideoPreviewService.pickMainVideoFile(sub.files);
+      if (mainVideo == null) {
+        _showSnack(l10n.t('video_preview_no_video'));
+        return;
+      }
+      final url = await _seedr.fetchFileDownloadUrl(mainVideo.folderFileId);
+      if (!mounted) return;
+      final res = await _videoPreview.openVideoStream(url);
+      if (!mounted) return;
+      if (res.launched) {
+        _showSnack(
+          l10n.t('video_preview_opened', {'player': res.playerName ?? 'Player'}),
+        );
+      } else {
+        await Clipboard.setData(ClipboardData(text: url));
+        _showSnack(l10n.t('browser_open_failed'));
       }
     } catch (e) {
       _showSnack('$e');
@@ -1080,6 +1132,15 @@ class _SeedrScreenState extends State<SeedrScreen> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (f.playVideo)
+                        IconButton(
+                          tooltip: l10n.t('video_preview_btn'),
+                          icon: const Icon(
+                            Icons.play_circle_outline,
+                            color: Color(0xFF22C55E),
+                          ),
+                          onPressed: () => _previewFolderVideo(f),
+                        ),
                       IconButton(
                         tooltip: l10n.t('download_zip'),
                         icon: const Icon(Icons.folder_zip_outlined),
@@ -1101,73 +1162,88 @@ class _SeedrScreenState extends State<SeedrScreen> {
             ),
 
             ...c.files.map(
-              (f) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            f.playVideo
-                                ? Icons.movie_creation_outlined
-                                : Icons.insert_drive_file_outlined,
-                            color: f.playVideo ? const Color(0xFF22C55E) : const Color(0xFF94A3B8),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(f.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                Text(
-                                  ReleaseParser.formatSize(f.sizeBytes),
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              (f) {
+                final isVideo = VideoPreviewService.isVideoFile(
+                  f.name,
+                  playVideoFlag: f.playVideo,
+                );
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              isVideo
+                                  ? Icons.movie_creation_outlined
+                                  : Icons.insert_drive_file_outlined,
+                              color: isVideo ? const Color(0xFF22C55E) : const Color(0xFF94A3B8),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(f.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  Text(
+                                    ReleaseParser.formatSize(f.sizeBytes),
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            if (isVideo)
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF16A34A),
                                 ),
-                              ],
+                                onPressed: () => _previewVideoFile(f),
+                                icon: const Icon(Icons.play_circle_outline, size: 17),
+                                label: Text(l10n.t('video_preview_btn')),
+                              ),
+                            FilledButton.icon(
+                              onPressed: () => _downloadFile(f, copyOnly: false),
+                              icon: const Icon(Icons.download, size: 16),
+                              label: Text(l10n.t('download_https')),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: () => _downloadFile(f, copyOnly: false),
-                            icon: const Icon(Icons.download, size: 16),
-                            label: Text(l10n.t('download_https')),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => _downloadFile(f, copyOnly: true),
-                            icon: const Icon(Icons.copy, size: 16),
-                            label: Text(l10n.t('copy_direct_link')),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => _confirmAndDelete(
-                              type: 'file',
-                              id: f.folderFileId,
-                              label: f.name,
+                            OutlinedButton.icon(
+                              onPressed: () => _downloadFile(f, copyOnly: true),
+                              icon: const Icon(Icons.copy, size: 16),
+                              label: Text(l10n.t('copy_direct_link')),
                             ),
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              size: 16,
-                              color: Color(0xFFEF4444),
+                            TextButton.icon(
+                              onPressed: () => _confirmAndDelete(
+                                type: 'file',
+                                id: f.folderFileId,
+                                label: f.name,
+                              ),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 16,
+                                color: Color(0xFFEF4444),
+                              ),
+                              label: Text(
+                                l10n.t('delete'),
+                                style: const TextStyle(color: Color(0xFFEF4444)),
+                              ),
                             ),
-                            label: Text(
-                              l10n.t('delete'),
-                              style: const TextStyle(color: Color(0xFFEF4444)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ],
         ],
