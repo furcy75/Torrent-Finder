@@ -638,6 +638,52 @@ void main() {
       expect(attempts[1].torrentCount, equals(0));
     });
 
+    test('discoverBestRssFeed runs 2-step probe with 720 x265 and scores keyword matches', () async {
+      const rssMatching = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel>
+        <title>CineFeed</title>
+        <item>
+          <title>Dune.2024.720p.x265.FRENCH</title>
+          <link>magnet:?xt=urn:btih:$hash1&amp;dn=Dune</link>
+        </item>
+      </channel></rss>
+      ''';
+      const rssUnrelated = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel>
+        <title>CineFeed</title>
+        <item>
+          <title>Latest.1080p.H264.Random.Release</title>
+          <link>magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&amp;dn=Random</link>
+        </item>
+      </channel></rss>
+      ''';
+
+      final report = await service.discoverBestRssFeed(
+        rawSiteOrTemplate: 'https://cinefeed.example',
+        testQuery: '720 x265',
+        pageFetcher: (uri) async {
+          if (uri.toString() == 'https://cinefeed.example/feed/?s=720+x265') {
+            return (statusCode: 200, body: rssMatching, contentType: 'application/rss+xml');
+          }
+          if (uri.toString() == 'https://cinefeed.example/feed/?s=720%20x265' ||
+              uri.toString() == 'https://cinefeed.example/feed/?s=720-x265') {
+            return (statusCode: 200, body: rssUnrelated, contentType: 'application/rss+xml');
+          }
+          return (statusCode: 404, body: 'Not found', contentType: 'text/html');
+        },
+      );
+
+      expect(report.error, isNull);
+      expect(report.step1WorkingPaths.length, equals(1));
+      expect(report.step2RankedFeeds.length, equals(3));
+      expect(report.step2RankedFeeds.first.template, equals('https://cinefeed.example/feed/?s={query_plus}'));
+      expect(report.step2RankedFeeds.first.matchedTorrentCount, equals(1));
+      expect(report.step2RankedFeeds.first.previewTitles, contains('Dune.2024.720p.x265.FRENCH'));
+      expect(report.step2RankedFeeds[1].matchedTorrentCount, equals(0));
+    });
+
     test('parses Seedr Wishlist items from get_settings JSON and tolerates legacy torznab JSON', () {
       final parsed = SeedrService.parseWishlistFromSettingsJson({
         'result': true,

@@ -26,6 +26,8 @@ class RssProbeAttempt {
     this.isValidRss = false,
     this.rssItemCount = 0,
     this.torrentCount = 0,
+    this.matchedTorrentCount = 0,
+    this.isStaticFeed = false,
     this.detectedSiteName,
     this.previewTitles = const [],
     this.error,
@@ -37,8 +39,42 @@ class RssProbeAttempt {
   final bool isValidRss;
   final int rssItemCount;
   final int torrentCount;
+
+  /// Number of extracted torrents whose title matches ALL keywords of the test query
+  /// (e.g. both `720` and `x265`), distinguishing real search feeds from generic feeds.
+  final int matchedTorrentCount;
+  final bool isStaticFeed;
   final String? detectedSiteName;
   final List<String> previewTitles;
+  final String? error;
+
+  String get separatorType {
+    if (template.contains('{query_plus}')) return 'plus';
+    if (template.contains('{query_dash}')) return 'dash';
+    if (template.contains('{query}')) return 'percent';
+    return 'static';
+  }
+}
+
+/// Structured 2-step RSS discovery report:
+/// - Step 1: Identify which RSS endpoint URLs actually respond on the site.
+/// - Step 2: Compare query encodings (`+`, `%20`, `-`) with a multi-word keyword
+///   (default `720 x265`) and rank them to pick the best RSS feed.
+class RssDiscoveryReport {
+  const RssDiscoveryReport({
+    required this.testQuery,
+    required this.step1TestedCount,
+    required this.step1WorkingPaths,
+    required this.step2RankedFeeds,
+    this.bestFeed,
+    this.error,
+  });
+
+  final String testQuery;
+  final int step1TestedCount;
+  final List<RssProbeAttempt> step1WorkingPaths;
+  final List<RssProbeAttempt> step2RankedFeeds;
+  final RssProbeAttempt? bestFeed;
   final String? error;
 }
 
@@ -151,6 +187,8 @@ class CustomSiteService {
     return uri;
   }
 
+  static const String defaultDiscoveryQuery = '720 x265';
+
   static const List<RssSearchPreset> rssSearchPresets = [
     RssSearchPreset(label: 'feed/?s={query_plus}', pathSuffix: '/feed/?s={query_plus}'),
     RssSearchPreset(label: 'feed/?s={query}', pathSuffix: '/feed/?s={query}'),
@@ -162,6 +200,282 @@ class CustomSiteService {
     RssSearchPreset(label: 'searchrss/{query}/', pathSuffix: '/searchrss/{query}/'),
     RssSearchPreset(label: 'rss.xml', pathSuffix: '/rss.xml'),
   ];
+
+  /// Distinct base RSS endpoint paths probed in Step 1 before testing
+  /// space-encoding variants (`+`, `%20`, `-`) in Step 2.
+  static const List<String> _step1BasePathSuffixes = [
+    '/feed/?s={query_plus}',
+    '/?feed=rss2&s={query_plus}',
+    '/search/{query}/feed/rss2/',
+    '/rss?q={query_plus}',
+    '/?page=rss&q={query_plus}',
+    '/searchrss/{query}/',
+    '/rss.xml',
+  ];
+
+  static int countKeywordMatches(List<TorrentResult> results, String query) {
+    final tokens = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length >= 2)
+        .toList();
+    if (tokens.isEmpty) return results.length;
+    var matched = 0;
+    for (final r in results) {
+      final lowTitle = r.title.toLowerCase();
+      if (tokens.every(lowTitle.contains)) matched++;
+    }
+    return matched;
+  }
+
+  static List<String> _expandSeparatorVariants(String template) {
+    const placeholders = ['{query_plus}', '{query}', '{query_dash}'];
+    final used = placeholders.where(template.contains).toList();
+    if (used.isEmpty) return [template];
+    final active = used.first;
+    final out = <String>[];
+    final seen = <String>{};
+    for (final p in placeholders) {
+      final variant = template.replaceAll(active, p);
+      if (seen.add(variant.toLowerCase())) out.add(variant);
+    }
+    return out;
+  }
+
+  Future<RssProbeAttempt> _probeSingleTemplate({
+    required String template,
+    required String siteName,
+    required String query,
+    required HttpPageFetcher fetcher,
+  }) async {
+    final uri = buildSearchUri(template, query);
+    if (uri == null) {
+      return RssProbeAttempt(
+        template: template,
+        testedUri: Uri.parse('about:blank'),
+        error: 'Invalid URL',
+      );
+    }
+
+    HttpPageResponse resp;
+    try {
+      resp = await fetcher(uri);
+    } catch (e) {
+      return RssProbeAttempt(
+        template: template,
+        testedUri: uri,
+        error: '$e',
+      );
+    }
+
+    if (resp.statusCode == 403 || resp.statusCode == 503) {
+      return RssProbeAttempt(
+        template: template,
+        testedUri: uri,
+        httpStatus: resp.statusCode,
+        error: 'HTTP ${resp.statusCode} (blocked / anti-bot)',
+      );
+    }
+    if (resp.statusCode >= 400) {
+      return RssProbeAttempt(
+        template: template,
+        testedUri: uri,
+        httpStatus: resp.statusCode,
+        error: 'HTTP ${resp.statusCode}',
+      );
+    }
+
+    if (!_looksLikeRssOrAtom(resp.body, resp.contentType)) {
+      return RssProbeAttempt(
+        template: template,
+        testedUri: uri,
+        httpStatus: resp.statusCode,
+        error: 'Not RSS/Atom XML',
+      );
+    }
+
+    final effectiveName = siteName.trim().isNotEmpty
+        ? siteName.trim()
+        : (_extractFeedTitle(resp.body) ?? _humanizeHost(uri.host));
+    final isStaticFeed = !template.contains('{query}') &&
+        !template.contains('{query_plus}') &&
+        !template.contains('{query_dash}');
+
+    final parsed = await parseRssFeed(
+      siteName: effectiveName,
+      feedUri: uri,
+      xmlBody: resp.body,
+      filterKeyword: isStaticFeed ? query : null,
+      articleFetcher: fetcher,
+    );
+
+    final matched = countKeywordMatches(parsed.results, query);
+    return RssProbeAttempt(
+      template: template,
+      testedUri: uri,
+      httpStatus: resp.statusCode,
+      isValidRss: true,
+      rssItemCount: parsed.rssItemCount,
+      torrentCount: parsed.results.length,
+      matchedTorrentCount: matched,
+      isStaticFeed: isStaticFeed,
+      detectedSiteName: effectiveName,
+      previewTitles: parsed.results.take(3).map((r) => r.title).toList(),
+    );
+  }
+
+  static void _sortProbeAttempts(List<RssProbeAttempt> list) {
+    list.sort((a, b) {
+      int tier(RssProbeAttempt x) {
+        if (x.isValidRss && x.matchedTorrentCount > 0) return 0;
+        if (x.isValidRss && x.torrentCount > 0) return 1;
+        if (x.isValidRss && x.rssItemCount > 0) return 2;
+        if (x.isValidRss) return 3;
+        return 4;
+      }
+
+      final cmp = tier(a).compareTo(tier(b));
+      if (cmp != 0) return cmp;
+      if (a.matchedTorrentCount != b.matchedTorrentCount) {
+        return b.matchedTorrentCount.compareTo(a.matchedTorrentCount);
+      }
+      if (a.isStaticFeed != b.isStaticFeed) {
+        return a.isStaticFeed ? 1 : -1;
+      }
+      if (a.torrentCount != b.torrentCount) {
+        return b.torrentCount.compareTo(a.torrentCount);
+      }
+      return b.rssItemCount.compareTo(a.rssItemCount);
+    });
+  }
+
+  /// 2-step RSS discovery so the user can inspect real returned titles and
+  /// pick the exact feed manually:
+  /// - Step 1: Probes distinct base RSS endpoints on the site to find which URLs
+  ///   actually respond with valid RSS/Atom XML.
+  /// - Step 2: For each working RSS search URL, tests all space-encoding variants
+  ///   (`{query_plus}`, `{query}`, `{query_dash}`) with [testQuery] (default
+  ///   `'720 x265'`) and reports keyword match counts + 3 preview titles per feed.
+  Future<RssDiscoveryReport> discoverBestRssFeed({
+    required String rawSiteOrTemplate,
+    String siteName = '',
+    String testQuery = defaultDiscoveryQuery,
+    HttpPageFetcher? pageFetcher,
+  }) async {
+    final cleanQuery = testQuery.trim().isNotEmpty ? testQuery.trim() : defaultDiscoveryQuery;
+    final cleanInput = rawSiteOrTemplate.trim();
+    if (cleanInput.isEmpty) {
+      return RssDiscoveryReport(
+        testQuery: cleanQuery,
+        step1TestedCount: 0,
+        step1WorkingPaths: const [],
+        step2RankedFeeds: const [],
+        error: 'Invalid URL.',
+      );
+    }
+
+    final step1Templates = <String>[];
+    final seenStep1 = <String>{};
+    void addStep1(String t) {
+      if (seenStep1.add(t.toLowerCase())) step1Templates.add(t);
+    }
+
+    // If the user pasted a specific RSS URL or template, test it in Step 1 too
+    final directCandidates = buildCandidateFeedTemplates(cleanInput, includeAllPresets: false);
+    if (directCandidates.isEmpty) {
+      return RssDiscoveryReport(
+        testQuery: cleanQuery,
+        step1TestedCount: 0,
+        step1WorkingPaths: const [],
+        step2RankedFeeds: const [],
+        error: 'Invalid URL.',
+      );
+    }
+    if (cleanInput.contains('{query}') ||
+        cleanInput.contains('{query_plus}') ||
+        cleanInput.contains('{query_dash}') ||
+        cleanInput.toLowerCase().contains('feed') ||
+        cleanInput.toLowerCase().contains('rss')) {
+      addStep1(directCandidates.first);
+    }
+
+    for (final suffix in _step1BasePathSuffixes) {
+      final full = applyPresetToSite(cleanInput, suffix);
+      if (full != null) addStep1(full);
+    }
+
+    final fetcher = pageFetcher ?? _defaultPageFetcher;
+
+    // Step 1: Identify which base RSS URLs respond with valid RSS/Atom XML
+    final step1Results = await Future.wait(
+      step1Templates.map(
+        (t) => _probeSingleTemplate(
+          template: t,
+          siteName: siteName,
+          query: cleanQuery,
+          fetcher: fetcher,
+        ),
+      ),
+    );
+
+    final step1Working = step1Results.where((r) => r.isValidRss).toList();
+    if (step1Working.isEmpty) {
+      final blocked = step1Results.where((r) => r.httpStatus == 403 || r.httpStatus == 503);
+      return RssDiscoveryReport(
+        testQuery: cleanQuery,
+        step1TestedCount: step1Results.length,
+        step1WorkingPaths: const [],
+        step2RankedFeeds: const [],
+        error: blocked.isNotEmpty
+            ? blocked.first.error
+            : 'No valid RSS/Atom feed responded on this website.',
+      );
+    }
+
+    // Step 2: Test space-encoding variants (+, %20, -) on every working URL
+    final byTemplate = <String, RssProbeAttempt>{
+      for (final r in step1Working) r.template.toLowerCase(): r,
+    };
+    final extraVariants = <String>[];
+    for (final w in step1Working) {
+      if (w.isStaticFeed) continue;
+      for (final variant in _expandSeparatorVariants(w.template)) {
+        if (!byTemplate.containsKey(variant.toLowerCase()) &&
+            !extraVariants.any((e) => e.toLowerCase() == variant.toLowerCase())) {
+          extraVariants.add(variant);
+        }
+      }
+    }
+
+    if (extraVariants.isNotEmpty) {
+      final variantResults = await Future.wait(
+        extraVariants.map(
+          (t) => _probeSingleTemplate(
+            template: t,
+            siteName: siteName,
+            query: cleanQuery,
+            fetcher: fetcher,
+          ),
+        ),
+      );
+      for (final vr in variantResults) {
+        if (vr.isValidRss) {
+          byTemplate[vr.template.toLowerCase()] = vr;
+        }
+      }
+    }
+
+    final ranked = byTemplate.values.toList();
+    _sortProbeAttempts(ranked);
+
+    return RssDiscoveryReport(
+      testQuery: cleanQuery,
+      step1TestedCount: step1Results.length,
+      step1WorkingPaths: step1Working,
+      step2RankedFeeds: ranked,
+      bestFeed: ranked.isNotEmpty ? ranked.first : null,
+    );
+  }
 
   /// Applies an RSS [pathSuffix] preset (e.g. `/feed/?s={query_plus}`) to the
   /// host/origin of [rawSiteOrTemplate]. Returns `null` if the URL is invalid.

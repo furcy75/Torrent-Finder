@@ -116,6 +116,8 @@ void main() {
       expect(l10n.t('never_searched'), isNot(equals('never_searched')));
       expect(l10n.t('open_local_torrent'), isNot(equals('open_local_torrent')));
       expect(l10n.t('rss_test_all_btn'), isNot(equals('rss_test_all_btn')));
+      expect(l10n.t('rss_discover_btn'), isNot(equals('rss_discover_btn')));
+      expect(l10n.t('rss_step1_summary'), isNot(equals('rss_step1_summary')));
       expect(l10n.t('seedr_wishlist_header'), isNot(equals('seedr_wishlist_header')));
       expect(l10n.t('video_preview_btn'), isNot(equals('video_preview_btn')));
     }
