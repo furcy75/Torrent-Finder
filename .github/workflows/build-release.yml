@@ -1,4 +1,4 @@
-name: Build Torrent Seeder (Android APK, Windows EXE, Linux)
+name: Build Torrent To Seedr (Android APK, Windows EXE, Linux)
 
 on:
   push:
@@ -49,7 +49,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android runner, app icon & Torrent Seeder manifest
+      - name: Generate Android runner, app icon & Torrent To Seedr manifest
         run: |
           flutter create --platforms=android --org com.safetorrent --project-name safetorrent .
           python3 -m pip install --quiet pillow
@@ -59,13 +59,13 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk TorrentSeeder-Android.apk
+          cp build/app/outputs/flutter-apk/app-release.apk TorrentToSeedr-Android.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TorrentSeeder-Android-APK
-          path: TorrentSeeder-Android.apk
+          name: TorrentToSeedr-Android-APK
+          path: TorrentToSeedr-Android.apk
 
   build-windows:
     name: Build Standalone Windows EXE & Portable ZIP
@@ -110,7 +110,7 @@ jobs:
             }
           }
 
-          Compress-Archive -Path "$releaseDir\*" -DestinationPath TorrentSeeder-Windows-Portable.zip
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath TorrentToSeedr-Windows-Portable.zip
 
       - name: Package single-file Windows Setup EXE (Inno Setup)
         shell: pwsh
@@ -124,10 +124,10 @@ jobs:
       - name: Upload Windows EXE & Portable ZIP artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TorrentSeeder-Windows-x64
+          name: TorrentToSeedr-Windows-x64
           path: |
-            TorrentSeeder-Windows-Setup.exe
-            TorrentSeeder-Windows-Portable.zip
+            TorrentToSeedr-Windows-Setup.exe
+            TorrentToSeedr-Windows-Portable.zip
 
   build-linux:
     name: Build Standalone Linux App
@@ -152,17 +152,17 @@ jobs:
           python3 installer/generate_icons.py --platform linux
           flutter pub get
           flutter build linux --release
-          tar -czf TorrentSeeder-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
+          tar -czf TorrentToSeedr-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
           chmod +x installer/build_deb.sh
-          bash installer/build_deb.sh 2.7.2
+          bash installer/build_deb.sh 2.8.0
 
       - name: Upload Linux DEB & tar.gz artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TorrentSeeder-Linux-x64
+          name: TorrentToSeedr-Linux-x64
           path: |
-            TorrentSeeder-Linux-amd64.deb
-            TorrentSeeder-Linux-x64.tar.gz
+            TorrentToSeedr-Linux-amd64.deb
+            TorrentToSeedr-Linux-x64.tar.gz
 
   publish-release:
     name: Publish GitHub Release (on tag v*)
@@ -180,9 +180,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release-assets/TorrentSeeder-Android.apk
-            release-assets/TorrentSeeder-Windows-Setup.exe
-            release-assets/TorrentSeeder-Windows-Portable.zip
-            release-assets/TorrentSeeder-Linux-amd64.deb
-            release-assets/TorrentSeeder-Linux-x64.tar.gz
+            release-assets/TorrentToSeedr-Android.apk
+            release-assets/TorrentToSeedr-Windows-Setup.exe
+            release-assets/TorrentToSeedr-Windows-Portable.zip
+            release-assets/TorrentToSeedr-Linux-amd64.deb
+            release-assets/TorrentToSeedr-Linux-x64.tar.gz
           generate_release_notes: true

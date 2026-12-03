@@ -21,22 +21,24 @@ import 'package:safetorrent/sandbox/bencode.dart';
 class TorrentSanitizer {
   static const Set<String> blockedExtensions = {
     // Windows executables & installers
-    '.exe', '.msi', '.msp', '.com', '.scr', '.pif', '.bat', '.cmd',
-    '.cpl', '.dll', '.sys', '.drv', '.ocx', '.inf', '.reg', '.msc',
-    '.application',
+    '.exe', '.msi', '.msp', '.msix', '.appx', '.appxbundle', '.com', '.scr',
+    '.pif', '.bat', '.cmd', '.cpl', '.dll', '.sys', '.drv', '.ocx', '.inf',
+    '.reg', '.msc', '.application', '.diagcab', '.gadget', '.scf', '.theme',
     // Shortcuts & launchers
-    '.lnk', '.url', '.desktop', '.webloc',
+    '.lnk', '.url', '.website', '.desktop', '.webloc', '.library-ms',
+    '.searchconnector-ms', '.settingcontent-ms',
     // Scripts & runtimes
-    '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.ps1', '.psm1',
-    '.psd1', '.hta', '.jar', '.jnlp', '.py', '.pyw', '.rb', '.pl',
-    '.php', '.sh', '.bash', '.zsh', '.csh', '.ksh',
+    '.vbs', '.vbe', '.vb', '.wsc', '.js', '.jse', '.wsf', '.wsh', '.ps1',
+    '.psm1', '.psd1', '.ps1xml', '.hta', '.jar', '.jnlp', '.py', '.pyw',
+    '.rb', '.pl', '.php', '.sh', '.bash', '.zsh', '.csh', '.ksh', '.crx',
     // Mobile / desktop packages
     '.apk', '.ipa', '.dmg', '.pkg', '.app', '.deb', '.rpm',
     '.appimage', '.run', '.bin', '.elf',
     // Disk images & help files
     '.iso', '.img', '.vhd', '.vhdx', '.chm', '.cab',
     // Macro office docs & active web pages
-    '.docm', '.xlsm', '.pptm', '.dotm', '.html', '.htm', '.svg', '.swf',
+    '.docm', '.xlsm', '.pptm', '.dotm', '.xll', '.xlam', '.ppam', '.sldm',
+    '.html', '.htm', '.mht', '.xhtml', '.shtml', '.svg', '.swf',
   };
 
   static const Set<String> archiveExtensions = {
@@ -61,9 +63,20 @@ class TorrentSanitizer {
   };
 
   static const Set<int> bidiControlRunes = {
+    0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F,
+    0x2028, 0x2029,
     0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
-    0x2066, 0x2067, 0x2068, 0x2069,
+    0x2060, 0x2066, 0x2067, 0x2068, 0x2069,
+    0xFEFF,
   };
+
+  static const Set<String> windowsReservedNames = {
+    'CON', 'PRN', 'AUX', 'NUL',
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+  };
+
+  static const int maxSingleFileBytes = 1 << 50;
 
   static final List<RegExp> suspiciousNamePatterns = [
     RegExp(r'\bcodec[\s._-]*(required|install|setup|pack)\b', caseSensitive: false),
@@ -82,12 +95,13 @@ class TorrentSanitizer {
     late final DecodedTorrentRoot decoded;
     try {
       decoded = Bencode.decodeWithInfoBytes(rawBytes);
-    } on BencodeException catch (e) {
+    } catch (e) {
+      final detail = e is BencodeException ? e.message : '$e';
       return SandboxExecutionResult(
         report: SafetyReport(
           status: SafetyStatus.blocked,
           safeToDownload: false,
-          blockedReasons: ['Fichier .torrent invalide ou corrompu : ${e.message}'],
+          blockedReasons: ['Fichier .torrent invalide ou corrompu : $detail'],
           sandboxMode: sandboxMode,
         ),
       );
@@ -136,10 +150,17 @@ class TorrentSanitizer {
       );
     }
 
-    final torrentName = utf8.decode(rawName, allowMalformed: true);
     final blockedReasons = <String>[];
     final warnings = <String>[];
     final entries = <TorrentFileEntry>[];
+
+    final torrentName = _decodeText(rawName, blockedReasons);
+    final altName = info['name'];
+    if (info['name.utf-8'] != null &&
+        altName is Uint8List &&
+        _decodeText(altName, blockedReasons) != torrentName) {
+      blockedReasons.add('Les champs "name" et "name.utf-8" divergent (contournement possible)');
+    }
 
     final rootNameErr = _validateSegments([torrentName]);
     if (rootNameErr != null) {
@@ -156,20 +177,29 @@ class TorrentSanitizer {
         }
         final fLen = fObj['length'];
         final fPath = fObj['path.utf-8'] ?? fObj['path'];
-        if (fLen is! int || fLen < 0 || fPath is! List) {
+        if (fLen is! int || fLen < 0 || fLen > maxSingleFileBytes || fPath is! List) {
           blockedReasons.add('Métadonnées de fichier invalides dans info.files');
           continue;
         }
-        final segs = fPath
-            .whereType<Uint8List>()
-            .map((b) => utf8.decode(b, allowMalformed: true))
-            .toList();
+        final segs = _decodeSegments(fPath, blockedReasons);
+        if (segs == null) continue;
+        // Clients may read either field: both variants must agree.
+        final altPath = fObj['path'];
+        if (fObj['path.utf-8'] != null && altPath is List) {
+          final altSegs = _decodeSegments(altPath, blockedReasons);
+          if (altSegs == null || altSegs.join('/') != segs.join('/')) {
+            blockedReasons.add(
+              'Les champs "path" et "path.utf-8" divergent : ${segs.join('/')}',
+            );
+            continue;
+          }
+        }
         rawFiles.add((segs, fLen));
       }
     } else if (info['length'] is int) {
       final fLen = info['length'] as int;
-      if (fLen < 0) {
-        blockedReasons.add('Taille de fichier négative');
+      if (fLen < 0 || fLen > maxSingleFileBytes) {
+        blockedReasons.add('Taille de fichier invalide');
       } else {
         rawFiles.add(([torrentName], fLen));
       }
@@ -182,10 +212,22 @@ class TorrentSanitizer {
 
     for (final (segments, sizeBytes) in rawFiles) {
       totalSize += sizeBytes;
-      final relPath = segments.join('/');
+      final rawRelPath = segments.join('/');
+      // Never display raw bidi/control characters coming from the torrent.
+      final relPath = _displayText(rawRelPath);
       final pathErr = _validateSegments(segments);
       final fileName = segments.isNotEmpty ? segments.last : '';
       final ext = _extractExtension(fileName);
+      // A dangerous extension on any *directory* segment (e.g. "x.lnk/…",
+      // "Evil.app/…") is as suspicious as on the file itself.
+      String? dirExt;
+      for (var i = 0; i < segments.length - 1; i++) {
+        final de = _extractExtension(segments[i]);
+        if (blockedExtensions.contains(de)) {
+          dirExt = de;
+          break;
+        }
+      }
 
       String? flaggedReason;
       FileCategory category;
@@ -194,6 +236,10 @@ class TorrentSanitizer {
         category = FileCategory.blocked;
         flaggedReason = pathErr;
         blockedReasons.add('$relPath : $pathErr');
+      } else if (dirExt != null) {
+        category = FileCategory.blocked;
+        flaggedReason = 'Dossier à extension dangereuse ($dirExt)';
+        blockedReasons.add('Dossier exécutable/script bloqué : $relPath');
       } else if (blockedExtensions.contains(ext)) {
         category = FileCategory.blocked;
         flaggedReason = 'Extension dangereuse interdite ($ext)';
@@ -292,11 +338,51 @@ class TorrentSanitizer {
     );
   }
 
+  /// Strict UTF-8 decode: malformed bytes are reported instead of silently
+  /// replaced (the inspected name must equal the bytes a client will use).
+  static String _decodeText(Uint8List bytes, List<String> blockedReasons) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      blockedReasons.add('Nom de fichier avec encodage UTF-8 invalide (contournement possible)');
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  /// Decodes a bencoded `path` list; every element MUST be a byte string.
+  static List<String>? _decodeSegments(List<Object?> raw, List<String> blockedReasons) {
+    final segs = <String>[];
+    for (final item in raw) {
+      if (item is! Uint8List) {
+        blockedReasons.add('Segment de chemin non textuel dans info.files');
+        return null;
+      }
+      segs.add(_decodeText(item, blockedReasons));
+    }
+    return segs;
+  }
+
+  /// Removes bidi/control characters so they can never spoof the UI.
+  static String _displayText(String s) {
+    final buf = StringBuffer();
+    for (final rune in s.runes) {
+      if (rune < 32 || rune == 127 || (rune >= 0x80 && rune <= 0x9F)) continue;
+      if (bidiControlRunes.contains(rune)) continue;
+      buf.writeCharCode(rune);
+    }
+    return buf.toString();
+  }
+
   static String? _validateSegments(List<String> segments) {
     if (segments.isEmpty) return 'Chemin de fichier vide';
     for (final seg in segments) {
       if (seg.isEmpty || seg == '.' || seg == '..') {
         return 'Tentative de traversée de répertoire détectée ("$seg")';
+      }
+      // Win32 strips trailing dots/spaces: ".. " or "..." would become ".."
+      final trimmed = seg.replaceFirst(RegExp(r'[\s.]+$'), '');
+      if (trimmed.isEmpty) {
+        return 'Nom de fichier ou dossier invalide ("$seg")';
       }
       if (seg.contains('/') || seg.contains(r'\')) {
         return 'Séparateur de chemin interdit dans "$seg"';
@@ -304,12 +390,19 @@ class TorrentSanitizer {
       if (_winDrivePattern.hasMatch(seg)) {
         return 'Chemin absolu Windows interdit ("$seg")';
       }
+      if (RegExp(r'[<>:"|?*]').hasMatch(seg)) {
+        return 'Caractère interdit dans le nom de fichier ("$seg")';
+      }
+      final base = trimmed.split('.').first.split(':').first.trim().toUpperCase();
+      if (windowsReservedNames.contains(base)) {
+        return 'Nom de périphérique Windows réservé ("$seg")';
+      }
       for (final rune in seg.runes) {
-        if (rune < 32 || rune == 127) {
+        if (rune < 32 || rune == 127 || (rune >= 0x80 && rune <= 0x9F)) {
           return 'Caractères de contrôle interdits dans le nom de fichier';
         }
         if (bidiControlRunes.contains(rune)) {
-          return 'Caractère Unicode RTLO (usurpation d\'extension) détecté';
+          return 'Caractère Unicode invisible/RTLO (usurpation d\'extension) détecté';
         }
       }
     }
@@ -317,9 +410,13 @@ class TorrentSanitizer {
   }
 
   static String _extractExtension(String fileName) {
-    final trimmed = fileName.replaceFirst(RegExp(r'[\s.]+$'), '');
+    // NTFS alternate data streams ("payload.exe:x", "payload.exe::$DATA")
+    // must be judged on the real file name.
+    final colon = fileName.indexOf(':');
+    final real = colon >= 0 ? fileName.substring(0, colon) : fileName;
+    final trimmed = real.replaceFirst(RegExp(r'[\s.]+$'), '');
     final dot = trimmed.lastIndexOf('.');
-    if (dot <= 0 || dot == trimmed.length - 1) return '';
+    if (dot < 0 || dot == trimmed.length - 1) return '';
     return trimmed.substring(dot).toLowerCase();
   }
 

@@ -89,7 +89,7 @@ class SandboxDialog extends StatefulWidget {
   }
 
   /// Opens Sandbox inspection directly from a local `.torrent` file path
-  /// (e.g. passed via Windows/Linux "Open with Torrent Seeder").
+  /// (e.g. passed via Windows/Linux "Open with Torrent To Seedr").
   static Future<void> inspectLocalFilePath(
     BuildContext context, {
     required String filePath,
@@ -191,34 +191,70 @@ class _SandboxDialogState extends State<SandboxDialog> {
   }
 
   Future<void> _runSandbox() async {
-    if (widget.localTorrentBytes != null) {
-      final res = await SandboxWorker.inspectLocalBytes(
-        widget.localTorrentBytes!,
-        strictVideoOnly: false,
-        blockArchives: false,
-      );
-      if (mounted) {
-        setState(() => _result = res);
+    SandboxExecutionResult res;
+    try {
+      if (widget.localTorrentBytes != null) {
+        res = await SandboxWorker.inspectLocalBytes(
+          widget.localTorrentBytes!,
+          strictVideoOnly: false,
+          blockArchives: false,
+        );
+      } else {
+        res = await SandboxWorker.fetchAndSanitize(
+          torrentUrl: widget.torrent.torrentUrl,
+          infoHash: widget.torrent.infoHash,
+          strictVideoOnly: false,
+          blockArchives: false,
+        );
       }
-      return;
+    } catch (e) {
+      res = SandboxExecutionResult(
+        report: SafetyReport(
+          status: SafetyStatus.blocked,
+          safeToDownload: false,
+          blockedReasons: ['Erreur du bac à sable : $e'],
+          sandboxMode: 'Isolate mémoire isolé',
+        ),
+      );
     }
-
-    final res = await SandboxWorker.fetchAndSanitize(
-      torrentUrl: widget.torrent.torrentUrl,
-      infoHash: widget.torrent.infoHash,
-      strictVideoOnly: false,
-      blockArchives: false,
-    );
     if (mounted) {
       setState(() => _result = res);
     }
   }
 
+  static const Set<String> _winReserved = {
+    'CON', 'PRN', 'AUX', 'NUL',
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+  };
+
   String _safeFileName(String raw) {
     var clean = raw.replaceAll(RegExp(r'[^A-Za-z0-9._ -]+'), '_').trim();
-    if (clean.isEmpty) clean = 'verified_video';
-    if (!clean.toLowerCase().endsWith('.torrent')) clean = '$clean.torrent';
-    return clean.length > 100 ? '${clean.substring(0, 92)}.torrent' : clean;
+    // Strip leading/trailing dots & spaces (Win32 normalises them away)
+    clean = clean.replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
+    if (clean.toLowerCase().endsWith('.torrent')) {
+      clean = clean.substring(0, clean.length - '.torrent'.length);
+    }
+    if (clean.isEmpty || RegExp(r'^[_.\s-]*$').hasMatch(clean)) {
+      clean = 'verified_video';
+    }
+    if (_winReserved.contains(clean.split('.').first.toUpperCase())) {
+      clean = '_$clean';
+    }
+    if (clean.length > 92) clean = clean.substring(0, 92);
+    return '$clean.torrent';
+  }
+
+  /// Returns a path that does not overwrite an existing file.
+  Future<File> _uniqueFile(String dirPath, String fileName) async {
+    var file = File('$dirPath${Platform.pathSeparator}$fileName');
+    if (!await file.exists()) return file;
+    final base = fileName.substring(0, fileName.length - '.torrent'.length);
+    for (var i = 1; i < 1000; i++) {
+      file = File('$dirPath${Platform.pathSeparator}$base ($i).torrent');
+      if (!await file.exists()) return file;
+    }
+    return File('$dirPath${Platform.pathSeparator}$base-${DateTime.now().millisecondsSinceEpoch}.torrent');
   }
 
   Future<void> _exportSanitizedTorrent(Uint8List bytes, String rawName) async {
@@ -239,7 +275,7 @@ class _SandboxDialogState extends State<SandboxDialog> {
         doneMsg = l10n.t('sandbox_ready_mobile', {'name': fileName});
       } else {
         final dir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
-        final file = File('${dir.path}${Platform.pathSeparator}$fileName');
+        final file = await _uniqueFile(dir.path, fileName);
         await file.writeAsBytes(bytes, flush: true);
         doneMsg = l10n.t('sandbox_saved_desktop', {'path': file.path});
       }

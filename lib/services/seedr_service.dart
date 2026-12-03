@@ -26,7 +26,7 @@ class SeedrService {
   static const Duration _timeout = Duration(seconds: 15);
   static const String _passwordClientId = 'seedr_chrome';
   static const Map<String, String> _headers = {
-    'User-Agent': 'TorrentSeeder/2.0 (Standalone)',
+    'User-Agent': 'TorrentToSeedr/2.0 (Standalone)',
   };
 
   List<SeedrSession> get accounts => storage.seedrAccounts;
@@ -95,8 +95,37 @@ class SeedrService {
     return newSession;
   }
 
+  static final Map<String, Future<SeedrSession?>> _refreshLocks = {};
+
+  static String redactSecrets(String raw) {
+    return raw
+        .replaceAll(RegExp(r'access_token=[^&\s"\x27)]+'), 'access_token=***')
+        .replaceAll(RegExp(r'refresh_token=[^&\s"\x27)]+'), 'refresh_token=***');
+  }
+
   Future<SeedrSession?> _tryRefreshAccount(SeedrSession account) async {
+    // Re-read from storage first: another concurrent request may already have refreshed it.
+    final latest = storage.seedrAccountById(account.id);
+    if (latest != null && latest.accessToken != account.accessToken) {
+      return latest;
+    }
     if ((account.refreshToken ?? '').isEmpty) return null;
+
+    final existing = _refreshLocks[account.id];
+    if (existing != null) return existing;
+
+    final future = _doRefreshAccount(account);
+    _refreshLocks[account.id] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_refreshLocks[account.id], future)) {
+        _refreshLocks.remove(account.id);
+      }
+    }
+  }
+
+  Future<SeedrSession?> _doRefreshAccount(SeedrSession account) async {
     try {
       final uri = Uri.https('www.seedr.cc', '/oauth_test/token.php');
       final resp = await http
@@ -219,7 +248,7 @@ class SeedrService {
         account: account,
         spaceUsed: account.lastSpaceUsed,
         spaceMax: account.lastSpaceMax,
-        error: e.toString(),
+        error: redactSecrets(e.toString()),
       );
     }
   }
@@ -516,10 +545,18 @@ class SeedrService {
       if (e.authExpired) {
         final refreshed = await _tryRefreshAccount(current);
         if (refreshed != null) {
-          return action(refreshed.accessToken, refreshed);
+          try {
+            return await action(refreshed.accessToken, refreshed);
+          } on SeedrApiException {
+            rethrow;
+          } catch (retryErr) {
+            throw SeedrApiException(redactSecrets(retryErr.toString()));
+          }
         }
       }
       rethrow;
+    } catch (e) {
+      throw SeedrApiException(redactSecrets(e.toString()));
     }
   }
 

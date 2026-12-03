@@ -21,7 +21,7 @@ class SandboxWorker {
   static const int maxRedirects = 5;
   static const Duration connectTimeout = Duration(seconds: 10);
   static const Duration totalTimeout = Duration(seconds: 18);
-  static const String userAgent = 'TorrentSeeder/2.0 (Standalone-Sandbox)';
+  static const String userAgent = 'TorrentToSeedr/2.0 (Standalone-Sandbox)';
 
   static Future<SandboxExecutionResult> fetchAndSanitize({
     String? torrentUrl,
@@ -154,6 +154,8 @@ class SandboxWorker {
       if (a == 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
       if (a == 192 && b == 168) return true; // 192.168.0.0/16
       if (a == 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+      if (a == 192 && b == 0 && bytes[2] == 0) return true; // 192.0.0.0/24 IETF protocol
+      if (a == 198 && (b == 18 || b == 19)) return true; // 198.18.0.0/15 benchmarking
       if (a >= 224) return true; // Multicast & reserved
       return false;
     }
@@ -165,6 +167,14 @@ class SandboxWorker {
       if ((bytes[0] & 0xFE) == 0xFC) return true;
       // Link-local fe80::/10
       if (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80) return true;
+      // 6to4 2002::/16 and NAT64 64:ff9b::/96 can tunnel to private IPv4
+      if (bytes[0] == 0x20 && bytes[1] == 0x02) return true;
+      if (bytes[0] == 0x00 &&
+          bytes[1] == 0x64 &&
+          bytes[2] == 0xFF &&
+          bytes[3] == 0x9B) {
+        return true;
+      }
       // IPv4-mapped ::ffff:0:0/96
       final isV4Mapped = bytes.sublist(0, 10).every((b) => b == 0) &&
           bytes[10] == 0xFF &&
@@ -235,12 +245,39 @@ class SandboxWorker {
       );
     }
 
-    return TorrentSanitizer.inspectAndSanitize(
+    final result = TorrentSanitizer.inspectAndSanitize(
       downloaded,
       strictVideoOnly: strictVideoOnly,
       blockArchives: blockArchives,
       sandboxMode: sandboxMode,
     );
+
+    // Prevent bait-and-switch: if caller knew the expected SHA-1 info_hash,
+    // reject any .torrent whose real info_hash differs.
+    if (cleanHash.length == 40 &&
+        result.report.infoHash != null &&
+        result.report.infoHash!.toUpperCase() != cleanHash) {
+      return SandboxExecutionResult(
+        report: SafetyReport(
+          status: SafetyStatus.blocked,
+          safeToDownload: false,
+          infoHash: result.report.infoHash,
+          torrentName: result.report.torrentName,
+          totalSizeBytes: result.report.totalSizeBytes,
+          fileCount: result.report.fileCount,
+          videoFileCount: result.report.videoFileCount,
+          files: result.report.files,
+          blockedReasons: [
+            'Empreinte SHA-1 (info_hash) différente du torrent demandé — blocage anti-substitution.',
+            ...result.report.blockedReasons,
+          ],
+          warnings: result.report.warnings,
+          sandboxMode: sandboxMode,
+        ),
+      );
+    }
+
+    return result;
   }
 
   static Future<(Uint8List?, String?)> _downloadSafe(
@@ -249,6 +286,15 @@ class SandboxWorker {
   ) async {
     final client = HttpClient()..connectionTimeout = connectTimeout;
     var currentUrl = startUrl;
+    final stopwatch = Stopwatch()..start();
+
+    Duration remainingTimeout() {
+      final rem = totalTimeout - stopwatch.elapsed;
+      if (rem <= Duration.zero) {
+        throw TimeoutException('Total sandbox download timeout exceeded');
+      }
+      return rem;
+    }
 
     try {
       for (var hop = 0; hop <= maxRedirects; hop++) {
@@ -259,7 +305,8 @@ class SandboxWorker {
         if (!ok) return (null, reason);
 
         final uri = Uri.parse(currentUrl);
-        final request = await client.getUrl(uri).timeout(connectTimeout);
+        final hostLower = uri.host.toLowerCase();
+        final request = await client.getUrl(uri).timeout(remainingTimeout());
         request.followRedirects = false;
         request.headers.set(HttpHeaders.userAgentHeader, userAgent);
         request.headers.set(
@@ -267,7 +314,16 @@ class SandboxWorker {
           'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.1',
         );
 
-        final response = await request.close().timeout(totalTimeout);
+        final response = await request.close().timeout(remainingTimeout());
+
+        // Defend against DNS rebinding TOCTOU by verifying the actual connected peer IP.
+        final remoteAddr = response.connectionInfo?.remoteAddress;
+        if (remoteAddr != null &&
+            !allowedLocalHosts.contains(hostLower) &&
+            isRestrictedIp(remoteAddr)) {
+          await response.drain<void>();
+          return (null, 'Rebond DNS bloqué vers une adresse IP privée ou locale.');
+        }
 
         if (response.statusCode >= 300 &&
             response.statusCode < 400 &&
@@ -283,6 +339,11 @@ class SandboxWorker {
           return (null, 'Serveur distant a répondu HTTP ${response.statusCode}');
         }
 
+        if (response.contentLength > Bencode.maxPayloadBytes) {
+          await response.drain<void>();
+          return (null, 'Fichier trop volumineux (> 2 Mo) pour un .torrent — bloqué.');
+        }
+
         final contentType = (response.headers.contentType?.mimeType ?? '').toLowerCase();
         if (contentType.contains('text/html') || contentType.contains('xhtml')) {
           await response.drain<void>();
@@ -294,7 +355,10 @@ class SandboxWorker {
 
         final builder = BytesBuilder(copy: false);
         var total = 0;
-        await for (final chunk in response.timeout(totalTimeout)) {
+        await for (final chunk in response.timeout(remainingTimeout())) {
+          if (stopwatch.elapsed > totalTimeout) {
+            throw TimeoutException('Total sandbox download timeout exceeded');
+          }
           total += chunk.length;
           if (total > Bencode.maxPayloadBytes) {
             return (null, 'Fichier trop volumineux (> 2 Mo) pour un .torrent — bloqué.');

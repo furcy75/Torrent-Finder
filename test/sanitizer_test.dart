@@ -141,4 +141,18 @@ void main() {
     );
     expect(okLocal, isTrue);
   });
+
+  test('Blocks Windows ADS, reserved device names, and trailing dot/space tricks', () {
+    final tricky = [
+      'payload.exe:hidden',
+      'payload.exe::\$DATA',
+      'CON.mkv',
+      'NUL',
+      '.. ',
+    ];
+    for (final name in tricky) {
+      final res = TorrentSanitizer.inspectAndSanitize(_makeTorrent(singleName: name));
+      expect(res.report.safeToDownload, isFalse, reason: 'Should block $name');
+    }
+  });
 }

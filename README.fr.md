@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/icon/app_icon.png" alt="Torrent Seeder Logo" width="128" height="128" />
+<img src="assets/icon/app_icon.png" alt="Torrent To Seedr Logo" width="128" height="128" />
 
-# Torrent Seeder
+# Torrent To Seedr
 
 **Moteur de recherche Torrent autonome (tout le catalogue) avec extracteur de sites personnalisés, bac à sable anti-virus et intégration Seedr.cc multi-comptes**
 
-*100 % autonome sur Android, Windows et Linux — Zéro serveur, zéro publicité, zéro navigateur piégé, interface en 6 langues.*
+*100 % autonome sur Android, Windows et Linux — Zéro serveur, zéro publicité, zéro navigateur piégé, interface en 30 langues.*
 
 [🇬🇧 English](README.md) | **🇫🇷 Français** | [🇪🇸 Español](README.es.md) | [🇩🇪 Deutsch](README.de.md) | [🇳🇱 Nederlands](README.nl.md) | [🇮🇹 Italiano](README.it.md)
 
@@ -21,16 +21,16 @@
 
 ---
 
-## 🎯 Pourquoi Torrent Seeder ?
+## 🎯 Pourquoi Torrent To Seedr ?
 
 Chercher un fichier `.torrent` sur le web expose habituellement à deux menaces majeures : les **pages web publicitaires piégées** (popups, faux boutons « Download », scripts malveillants) et les **faux torrents** contenant des exécutables déguisés (`Film.mkv.exe`, raccourcis `.lnk`, archives `.rar` piégées).
 
-**Torrent Seeder** élimine ces deux risques grâce à une architecture **100 % locale et autonome** :
+**Torrent To Seedr** élimine ces deux risques grâce à une architecture **100 % locale et autonome** :
 
 - **Aucun serveur requis** : l'APK Android tourne en totale autonomie sur votre téléphone, tout comme l'application Windows et Linux.
 - **Aucune WebView / aucun navigateur** : les recherches s'effectuent exclusivement via des requêtes HTTP brutes (APIs JSON / RSS XML / métadonnées).
 - **Bac à sable intégré** : chaque `.torrent` est téléchargé en mémoire dans un **Isolate Dart séparé**, inspecté fichier par fichier, puis **reconstruit à neuf** sans métadonnées externes avant d'être enregistré ou envoyé vers Seedr.
-- **Interface multilingue (6 langues)** : changez instantanément entre **English, Français, Español, Deutsch, Nederlands et Italiano** via le drapeau situé à côté des paramètres.
+- **Interface multilingue (30 langues)** : changez instantanément parmi **30 langues** (English, Français, Español, Deutsch, Nederlands, Italiano, Português, Русский, Polski, Türkçe, Українська, Română, Čeština, Slovenčina, Magyar, Svenska, Norsk, Dansk, Suomi, Ελληνικά, Български, Hrvatski, Српски, العربية, עברית, 中文, 日本語, 한국어, हिन्दी, Bahasa Indonesia — dont le mode RTL) via le drapeau situé à côté des paramètres.
 
 ---
 
@@ -40,11 +40,11 @@ Récupérez directement la dernière version prête à l'emploi depuis [**GitHub
 
 | Plateforme | Fichier | Installation |
 | :--- | :--- | :--- |
-| **Android** *(autonome)* | [`TorrentSeeder-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Android.apk) | Installer l'APK directement sur le téléphone |
-| **Windows** *(Installateur)* | [`TorrentSeeder-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Windows-Setup.exe) | Double-clic (DLLs Visual C++ incluses, zéro prérequis) |
-| **Windows** *(Portable)* | [`TorrentSeeder-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Windows-Portable.zip) | Décompresser et lancer `safetorrent.exe` |
-| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentSeeder-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Linux-amd64.deb) | `sudo apt install ./TorrentSeeder-Linux-amd64.deb` |
-| **Linux** *(Portable)* | [`TorrentSeeder-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Linux-x64.tar.gz) | Décompresser et lancer `./safetorrent` |
+| **Android** *(autonome)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Android.apk) | Installer l'APK directement sur le téléphone |
+| **Windows** *(Installateur)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Double-clic (DLLs Visual C++ incluses, zéro prérequis) |
+| **Windows** *(Portable)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Décompresser et lancer `safetorrent.exe` |
+| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
+| **Linux** *(Portable)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Décompresser et lancer `./safetorrent` |
 
 ---
 
@@ -60,7 +60,7 @@ Récupérez directement la dernière version prête à l'emploi depuis [**GitHub
 
 ## 💖 Soutenir le projet
 
-**Torrent Seeder** est gratuit, open-source et sans publicité. Vous pouvez soutenir son développement via [**GitHub Sponsors**](https://github.com/sponsors/furcy75).
+**Torrent To Seedr** est gratuit, open-source et sans publicité. Vous pouvez soutenir son développement via [**GitHub Sponsors**](https://github.com/sponsors/furcy75).
 
 [![Sponsoriser sur GitHub](https://img.shields.io/badge/Faire%20un%20don-GitHub%20Sponsors-db2777?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
 
@@ -68,4 +68,4 @@ Récupérez directement la dernière version prête à l'emploi depuis [**GitHub
 
 ## ⚖️ Avertissement légal & Licence
 
-Torrent Seeder est un outil technique de recherche et d'assainissement de métadonnées BitTorrent (`.torrent`). L'application n'héberge aucun contenu protégé. Chaque utilisateur est seul responsable de l'usage qu'il en fait. Distribué sous licence **MIT** — voir [LICENSE](LICENSE).
+Torrent To Seedr est un outil technique de recherche et d'assainissement de métadonnées BitTorrent (`.torrent`). L'application n'héberge aucun contenu protégé. Chaque utilisateur est seul responsable de l'usage qu'il en fait. Distribué sous licence **MIT** — voir [LICENSE](LICENSE).

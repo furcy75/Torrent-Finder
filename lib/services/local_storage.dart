@@ -50,39 +50,69 @@ class LocalStorageService {
     return File('${dir.path}${Platform.pathSeparator}safetorrent_data.json');
   }
 
+  Future<void> _saveChain = Future<void>.value();
+
   Future<void> load() async {
     try {
       final file = await _storageFile();
       if (!await file.exists()) return;
       final content = await file.readAsString();
-      final decoded = jsonDecode(content);
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(content);
+      } catch (_) {
+        // Back up corrupted file before falling back to defaults so data isn't silently lost.
+        try {
+          await file.copy('${file.path}.bak');
+        } catch (_) {}
+        return;
+      }
       if (decoded is! Map<String, dynamic>) return;
 
-      if (decoded['settings'] is Map<String, dynamic>) {
-        settings = AppSettings.fromJson(decoded['settings'] as Map<String, dynamic>);
-      }
-      if (decoded['watchlist'] is List) {
-        watchlist = (decoded['watchlist'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(WatchlistItem.fromJson)
-            .toList();
-      }
-
-      if (decoded['seedrAccounts'] is List) {
-        seedrAccounts = (decoded['seedrAccounts'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(SeedrSession.fromJson)
-            .where((a) => a.isValid)
-            .toList();
-      }
-      // Automatic migration from v1.5 single `seedrSession`
-      if (seedrAccounts.isEmpty && decoded['seedrSession'] is Map<String, dynamic>) {
-        final legacy = SeedrSession.fromJson(decoded['seedrSession'] as Map<String, dynamic>);
-        if (legacy.isValid) {
-          seedrAccounts = [legacy];
+      try {
+        if (decoded['settings'] is Map<String, dynamic>) {
+          settings = AppSettings.fromJson(decoded['settings'] as Map<String, dynamic>);
         }
-      }
-      activeSeedrAccountId = decoded['activeSeedrAccountId'] as String?;
+      } catch (_) {}
+
+      try {
+        if (decoded['watchlist'] is List) {
+          final loadedWatch = <WatchlistItem>[];
+          for (final item in decoded['watchlist'] as List) {
+            if (item is Map<String, dynamic>) {
+              try {
+                loadedWatch.add(WatchlistItem.fromJson(item));
+              } catch (_) {}
+            }
+          }
+          watchlist = loadedWatch;
+        }
+      } catch (_) {}
+
+      try {
+        if (decoded['seedrAccounts'] is List) {
+          final loadedAccounts = <SeedrSession>[];
+          for (final item in decoded['seedrAccounts'] as List) {
+            if (item is Map<String, dynamic>) {
+              try {
+                final acc = SeedrSession.fromJson(item);
+                if (acc.isValid) loadedAccounts.add(acc);
+              } catch (_) {}
+            }
+          }
+          seedrAccounts = loadedAccounts;
+        }
+        // Automatic migration from v1.5 single `seedrSession`
+        if (seedrAccounts.isEmpty && decoded['seedrSession'] is Map<String, dynamic>) {
+          final legacy = SeedrSession.fromJson(decoded['seedrSession'] as Map<String, dynamic>);
+          if (legacy.isValid) {
+            seedrAccounts = [legacy];
+          }
+        }
+      } catch (_) {}
+
+      final rawActive = decoded['activeSeedrAccountId'];
+      activeSeedrAccountId = rawActive is String ? rawActive : null;
       if (seedrAccounts.isNotEmpty &&
           !seedrAccounts.any((a) => a.id == activeSeedrAccountId)) {
         activeSeedrAccountId = seedrAccounts.first.id;
@@ -94,7 +124,15 @@ class LocalStorageService {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save() {
+    // Serialize writes so concurrent calls (e.g. parallel Seedr quota checks)
+    // never race on the shared temp file.
+    final next = _saveChain.catchError((_) {}).then((_) => _writeSnapshot());
+    _saveChain = next;
+    return next;
+  }
+
+  Future<void> _writeSnapshot() async {
     final file = await _storageFile();
     final payload = {
       'settings': settings.toJson(),
@@ -102,9 +140,14 @@ class LocalStorageService {
       'seedrAccounts': seedrAccounts.map((e) => e.toJson()).toList(),
       'activeSeedrAccountId': activeSeedrAccountId,
     };
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(payload));
+    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    await tmp.writeAsString(jsonEncode(payload), flush: true);
     await tmp.rename(file.path);
+    if (Platform.isLinux || Platform.isMacOS) {
+      try {
+        await Process.run('chmod', ['600', file.path]);
+      } catch (_) {}
+    }
   }
 
   Future<void> updateSettings(AppSettings updated) async {

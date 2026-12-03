@@ -41,4 +41,14 @@ void main() {
       throwsA(isA<BencodeException>()),
     );
   });
+
+  test('Bencode rejects duplicate dictionary keys and non-ASCII bytes in ints', () {
+    // Duplicate key "a" in dictionary
+    final dupDict = Uint8List.fromList(ascii.encode('d1:ai1e1:ai2ee'));
+    expect(() => Bencode.decode(dupDict), throwsA(isA<BencodeException>()));
+
+    // Non-ASCII byte inside integer must throw BencodeException (not FormatException)
+    final badInt = Uint8List.fromList([0x69, 0x31, 0xFF, 0x65]);
+    expect(() => Bencode.decode(badInt), throwsA(isA<BencodeException>()));
+  });
 }

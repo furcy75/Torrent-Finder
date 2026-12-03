@@ -137,7 +137,7 @@ def generate_android() -> None:
                 '    <uses-permission android:name="android.permission.INTERNET" />\n    <application',
                 1,
             )
-        text = text.replace('android:label="safetorrent"', 'android:label="Torrent Seeder"')
+        text = text.replace('android:label="safetorrent"', 'android:label="Torrent To Seedr"')
         if "android:roundIcon" not in text:
             text = text.replace(
                 'android:icon="@mipmap/ic_launcher"',
@@ -173,11 +173,11 @@ def generate_windows() -> None:
                 sizes=[(s, s) for s in ico_sizes],
             )
 
-    # Patch Windows window title from "safetorrent" to "Torrent Seeder"
+    # Patch Windows window title from "safetorrent" to "Torrent To Seedr"
     main_cpp = ROOT / "windows" / "runner" / "main.cpp"
     if main_cpp.exists():
         txt = main_cpp.read_text(encoding="utf-8")
-        txt = txt.replace('L"safetorrent"', 'L"Torrent Seeder"')
+        txt = txt.replace('L"safetorrent"', 'L"Torrent To Seedr"')
         main_cpp.write_text(txt, encoding="utf-8")
 
     print("Generated high-visibility Windows app & setup .ico icons.")
@@ -196,11 +196,11 @@ def generate_linux() -> None:
     my_app_cc = ROOT / "linux" / "my_application.cc"
     if my_app_cc.exists():
         txt = my_app_cc.read_text(encoding="utf-8")
-        txt = txt.replace('"safetorrent"', '"Torrent Seeder"')
+        txt = txt.replace('"safetorrent"', '"Torrent To Seedr"')
         if "gtk_window_set_default_icon_name" not in txt:
             txt = txt.replace(
-                "gtk_window_set_title(window, \"Torrent Seeder\");",
-                'gtk_window_set_title(window, "Torrent Seeder");\n'
+                "gtk_window_set_title(window, \"Torrent To Seedr\");",
+                'gtk_window_set_title(window, "Torrent To Seedr");\n'
                 '  gtk_window_set_default_icon_name("torrent-seeder");',
                 1,
             )

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-2.7.2}"
+VERSION="${1:-2.8.0}"
 BUNDLE_DIR="build/linux/x64/release/bundle"
 PKG_DIR="build/deb/torrent-seeder_${VERSION}_amd64"
 
@@ -38,16 +38,16 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Depends: libgtk-3-0, libblkid1, liblzma5
-Maintainer: Torrent Seeder Contributors <noreply@github.com>
+Maintainer: Torrent To Seedr Contributors <noreply@github.com>
 Description: Standalone Movie & TV Series torrent search engine with anti-malware sandbox & Seedr
- Torrent Seeder searches Movies and TV Series (AlloCine, TVMaze, Wikidata),
+ Torrent To Seedr searches Movies and TV Series (AlloCine, TVMaze, Wikidata),
  inspects and sanitizes .torrent files in an isolated sandbox, and integrates
  with one or more Seedr.cc accounts.
 EOF
 
 cat > "$PKG_DIR/usr/share/applications/torrent-seeder.desktop" <<EOF
 [Desktop Entry]
-Name=Torrent Seeder
+Name=Torrent To Seedr
 Comment=Standalone Movie & TV Series Torrent Search with Anti-Malware Sandbox & Seedr
 Exec=/usr/bin/torrent-seeder
 Icon=torrent-seeder
@@ -57,5 +57,5 @@ Type=Application
 Categories=Network;Utility;AudioVideo;
 EOF
 
-dpkg-deb --build --root-owner-group "$PKG_DIR" "TorrentSeeder-Linux-amd64.deb"
-echo "Created TorrentSeeder-Linux-amd64.deb"
+dpkg-deb --build --root-owner-group "$PKG_DIR" "TorrentToSeedr-Linux-amd64.deb"
+echo "Created TorrentToSeedr-Linux-amd64.deb"

@@ -25,8 +25,20 @@ class _NfoDialogState extends State<NfoDialog> {
   }
 
   Future<void> _load() async {
-    final res = await _nfoService.fetchDetails(widget.torrent);
-    if (mounted) setState(() => _details = res);
+    try {
+      final res = await _nfoService.fetchDetails(widget.torrent);
+      if (mounted) setState(() => _details = res);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _details = NfoDetails(
+            sourceLabel: 'NFO',
+            content: '$e',
+            hasRawNfo: false,
+          ),
+        );
+      }
+    }
   }
 
   @override

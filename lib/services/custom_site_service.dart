@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:html/parser.dart' as html_parser;
-import 'package:http/http.dart' as http;
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/torrent_result.dart';
+import 'package:safetorrent/sandbox/sandbox_worker.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:xml/xml.dart';
 
@@ -684,13 +688,77 @@ class CustomSiteService {
     return attempts;
   }
 
+  static const int _maxRssResponseBytes = 3 * 1024 * 1024;
+  static const int _maxRedirects = 5;
+
   Future<HttpPageResponse> _defaultPageFetcher(Uri uri) async {
-    final resp = await http.get(uri, headers: _headers).timeout(_timeout);
-    return (
-      statusCode: resp.statusCode,
-      body: resp.body,
-      contentType: resp.headers['content-type'] ?? '',
-    );
+    final client = HttpClient()..connectionTimeout = _timeout;
+    var current = uri;
+    final sw = Stopwatch()..start();
+
+    Duration remaining() {
+      final rem = _timeout - sw.elapsed;
+      if (rem <= Duration.zero) {
+        throw TimeoutException('RSS request timed out');
+      }
+      return rem;
+    }
+
+    try {
+      for (var hop = 0; hop <= _maxRedirects; hop++) {
+        final (ok, reason) = await SandboxWorker.isUrlSafeToFetch(current.toString());
+        if (!ok) {
+          throw Exception(reason ?? 'Blocked URL');
+        }
+        final req = await client.getUrl(current).timeout(remaining());
+        req.followRedirects = false;
+        _headers.forEach((k, v) => req.headers.set(k, v));
+
+        final resp = await req.close().timeout(remaining());
+        final remoteAddr = resp.connectionInfo?.remoteAddress;
+        if (remoteAddr != null && SandboxWorker.isRestrictedIp(remoteAddr)) {
+          await resp.drain<void>();
+          throw Exception('Blocked redirect or DNS rebinding to private address');
+        }
+
+        if (resp.statusCode >= 300 &&
+            resp.statusCode < 400 &&
+            resp.headers.value(HttpHeaders.locationHeader) != null) {
+          await resp.drain<void>();
+          current = current.resolve(resp.headers.value(HttpHeaders.locationHeader)!);
+          continue;
+        }
+
+        if (resp.contentLength > _maxRssResponseBytes) {
+          await resp.drain<void>();
+          throw Exception('RSS response too large (> 3 MB)');
+        }
+
+        final builder = BytesBuilder(copy: false);
+        var total = 0;
+        await for (final chunk in resp.timeout(remaining())) {
+          if (sw.elapsed > _timeout) {
+            throw TimeoutException('RSS request timed out');
+          }
+          total += chunk.length;
+          if (total > _maxRssResponseBytes) {
+            throw Exception('RSS response too large (> 3 MB)');
+          }
+          builder.add(chunk);
+        }
+
+        final bytes = builder.toBytes();
+        final body = utf8.decode(bytes, allowMalformed: true);
+        return (
+          statusCode: resp.statusCode,
+          body: body,
+          contentType: resp.headers.value(HttpHeaders.contentTypeHeader) ?? '',
+        );
+      }
+      throw Exception('Too many HTTP redirects');
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<List<TorrentResult>> searchSite(
@@ -894,7 +962,10 @@ class CustomSiteService {
 
       for (final cand in [encUrl, linkText]) {
         if (cand == null || cand.isEmpty) continue;
-        if (cand.startsWith('magnet:?')) {
+        if (cand.startsWith('magnet:?') &&
+            RegExp(r'^magnet:\?.*xt=urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})\b',
+                    caseSensitive: false)
+                .hasMatch(cand)) {
           magnet ??= cand;
         } else if (_looksLikeTorrentUrl(cand) || encType.contains('bittorrent')) {
           torrentUrl ??= _resolveUrl(feedUri, cand);
@@ -1053,7 +1124,12 @@ class CustomSiteService {
     String? thumbUrl = fallbackThumb;
     if (thumbUrl == null) {
       final ogImg = doc.querySelector('meta[property="og:image"]')?.attributes['content']?.trim();
-      if (ogImg != null && ogImg.startsWith('http')) {
+      final ogUri = ogImg != null ? Uri.tryParse(ogImg) : null;
+      if (ogUri != null &&
+          ogUri.scheme == 'https' &&
+          ogUri.host.isNotEmpty &&
+          ogUri.host.toLowerCase() != 'localhost' &&
+          !ogUri.host.toLowerCase().endsWith('.local')) {
         thumbUrl = ogImg;
       }
     }

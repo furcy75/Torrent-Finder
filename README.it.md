@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/icon/app_icon.png" alt="Torrent Seeder Logo" width="128" height="128" />
+<img src="assets/icon/app_icon.png" alt="Torrent To Seedr Logo" width="128" height="128" />
 
-# Torrent Seeder
+# Torrent To Seedr
 
 **Motore di ricerca Torrent autonomo (catalogo completo) con estrattore siti personalizzati, Sandbox anti-malware e supporto multi-account Seedr.cc**
 
-*100% autonomo su Android, Windows e Linux — Nessun server, nessuna pubblicità, nessun browser insicuro, interfaccia in 6 lingue.*
+*100% autonomo su Android, Windows e Linux — Nessun server, nessuna pubblicità, nessun browser insicuro, interfaccia in 30 lingue.*
 
 [🇬🇧 English](README.md) | [🇫🇷 Français](README.fr.md) | [🇪🇸 Español](README.es.md) | [🇩🇪 Deutsch](README.de.md) | [🇳🇱 Nederlands](README.nl.md) | **🇮🇹 Italiano**
 
@@ -21,14 +21,14 @@
 
 ---
 
-## 🎯 Perché Torrent Seeder?
+## 🎯 Perché Torrent To Seedr?
 
-**Torrent Seeder** elimina i rischi delle pagine web piene di pubblicità malevole e dei falsi file `.torrent` grazie a un'architettura **100% locale e autonoma**:
+**Torrent To Seedr** elimina i rischi delle pagine web piene di pubblicità malevole e dei falsi file `.torrent` grazie a un'architettura **100% locale e autonoma**:
 
 - **Nessun server necessario**: funziona completamente in autonomia su Android, Windows e Linux.
 - **Nessuna WebView / nessun browser**: effettua solo richieste HTTP dirette (API JSON / RSS XML).
 - **Sandbox anti-malware integrata**: analizza ogni `.torrent` in memoria dentro un **Dart Isolate isolato** (blocca `.exe`, `.lnk`, `.bat`, RTLO, `../`, archivi protetti da password) e ricostruisce un `.torrent` pulito.
-- **Interfaccia in 6 lingue**: passa istantaneamente tra **English, Français, Español, Deutsch, Nederlands e Italiano** cliccando sulla bandiera accanto alle Impostazioni.
+- **Interfaccia in 30 lingue**: passa istantaneamente tra **30 lingue** (tra cui Italiano, Inglese, Francese, Spagnolo, Tedesco, Portoghese, Polacco, Russo, Turco, Arabo RTL, Cinese, Giapponese, Coreano e Hindi) cliccando sulla bandiera accanto alle Impostazioni.
 
 ---
 
@@ -38,11 +38,11 @@ Scarica l'ultima versione da [**GitHub Releases**](https://github.com/furcy75/To
 
 | Piattaforma | File | Installazione |
 | :--- | :--- | :--- |
-| **Android** *(autonomo)* | [`TorrentSeeder-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Android.apk) | Installa l'APK direttamente sul dispositivo |
-| **Windows** *(Installer)* | [`TorrentSeeder-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Windows-Setup.exe) | Doppio clic (DLL Visual C++ incluse) |
-| **Windows** *(Portatile)* | [`TorrentSeeder-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Windows-Portable.zip) | Estrai e avvia `safetorrent.exe` |
-| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentSeeder-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Linux-amd64.deb) | `sudo apt install ./TorrentSeeder-Linux-amd64.deb` |
-| **Linux** *(Portatile)* | [`TorrentSeeder-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentSeeder-Linux-x64.tar.gz) | Estrai e avvia `./safetorrent` |
+| **Android** *(autonomo)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Android.apk) | Installa l'APK direttamente sul dispositivo |
+| **Windows** *(Installer)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Doppio clic (DLL Visual C++ incluse) |
+| **Windows** *(Portatile)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Estrai e avvia `safetorrent.exe` |
+| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
+| **Linux** *(Portatile)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Estrai e avvia `./safetorrent` |
 
 ---
 
@@ -57,7 +57,7 @@ Scarica l'ultima versione da [**GitHub Releases**](https://github.com/furcy75/To
 
 ## 💖 Sostieni il progetto
 
-**Torrent Seeder** è gratuito, open-source e senza pubblicità. Puoi sostenerne lo sviluppo tramite [**GitHub Sponsors**](https://github.com/sponsors/furcy75).
+**Torrent To Seedr** è gratuito, open-source e senza pubblicità. Puoi sostenerne lo sviluppo tramite [**GitHub Sponsors**](https://github.com/sponsors/furcy75).
 
 [![Sponsorizza su GitHub](https://img.shields.io/badge/Dona-GitHub%20Sponsors-db2777?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
 
@@ -65,4 +65,4 @@ Scarica l'ultima versione da [**GitHub Releases**](https://github.com/furcy75/To
 
 ## ⚖️ Avviso legale e Licenza
 
-Torrent Seeder è uno strumento tecnico per la ricerca e la verifica dei metadati BitTorrent (`.torrent`). Non ospita alcun contenuto protetto da copyright. Distribuito con licenza **MIT** — vedi [LICENSE](LICENSE).
+Torrent To Seedr è uno strumento tecnico per la ricerca e la verifica dei metadati BitTorrent (`.torrent`). Non ospita alcun contenuto protetto da copyright. Distribuito con licenza **MIT** — vedi [LICENSE](LICENSE).

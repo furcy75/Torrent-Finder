@@ -1,6 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:safetorrent/l10n/locales/locales_asia_mena.dart';
+import 'package:safetorrent/l10n/locales/locales_balkans_med.dart';
+import 'package:safetorrent/l10n/locales/locales_central_east.dart';
+import 'package:safetorrent/l10n/locales/locales_west_north.dart';
 
 class AppLanguageOption {
   const AppLanguageOption({
@@ -14,7 +18,7 @@ class AppLanguageOption {
   final String nativeName;
 }
 
-/// Complete 6-language localization for Torrent Seeder (EN, FR, ES, DE, NL, IT).
+/// Complete 30-language localization for Torrent To Seedr.
 class AppL10n {
   const AppL10n(this.code);
 
@@ -27,11 +31,78 @@ class AppL10n {
     AppLanguageOption(code: 'de', flagCode: 'DE', nativeName: 'Deutsch'),
     AppLanguageOption(code: 'nl', flagCode: 'NL', nativeName: 'Nederlands'),
     AppLanguageOption(code: 'it', flagCode: 'IT', nativeName: 'Italiano'),
+    AppLanguageOption(code: 'pt', flagCode: 'PT', nativeName: 'Português'),
+    AppLanguageOption(code: 'ru', flagCode: 'RU', nativeName: 'Русский'),
+    AppLanguageOption(code: 'pl', flagCode: 'PL', nativeName: 'Polski'),
+    AppLanguageOption(code: 'tr', flagCode: 'TR', nativeName: 'Türkçe'),
+    AppLanguageOption(code: 'uk', flagCode: 'UA', nativeName: 'Українська'),
+    AppLanguageOption(code: 'ro', flagCode: 'RO', nativeName: 'Română'),
+    AppLanguageOption(code: 'cs', flagCode: 'CZ', nativeName: 'Čeština'),
+    AppLanguageOption(code: 'sk', flagCode: 'SK', nativeName: 'Slovenčina'),
+    AppLanguageOption(code: 'hu', flagCode: 'HU', nativeName: 'Magyar'),
+    AppLanguageOption(code: 'sv', flagCode: 'SE', nativeName: 'Svenska'),
+    AppLanguageOption(code: 'no', flagCode: 'NO', nativeName: 'Norsk'),
+    AppLanguageOption(code: 'da', flagCode: 'DK', nativeName: 'Dansk'),
+    AppLanguageOption(code: 'fi', flagCode: 'FI', nativeName: 'Suomi'),
+    AppLanguageOption(code: 'el', flagCode: 'GR', nativeName: 'Ελληνικά'),
+    AppLanguageOption(code: 'bg', flagCode: 'BG', nativeName: 'Български'),
+    AppLanguageOption(code: 'hr', flagCode: 'HR', nativeName: 'Hrvatski'),
+    AppLanguageOption(code: 'sr', flagCode: 'RS', nativeName: 'Српски'),
+    AppLanguageOption(code: 'ar', flagCode: 'SA', nativeName: 'العربية'),
+    AppLanguageOption(code: 'he', flagCode: 'IL', nativeName: 'עברית'),
+    AppLanguageOption(code: 'zh', flagCode: 'CN', nativeName: '中文 (简体)'),
+    AppLanguageOption(code: 'ja', flagCode: 'JP', nativeName: '日本語'),
+    AppLanguageOption(code: 'ko', flagCode: 'KR', nativeName: '한국어'),
+    AppLanguageOption(code: 'hi', flagCode: 'IN', nativeName: 'हिन्दी'),
+    AppLanguageOption(code: 'id', flagCode: 'ID', nativeName: 'Bahasa Indonesia'),
   ];
 
-  static const Set<String> _codes = {'en', 'fr', 'es', 'de', 'nl', 'it'};
+  static const Set<String> _codes = {
+    'en', 'fr', 'es', 'de', 'nl', 'it',
+    'pt', 'ru', 'pl', 'tr', 'uk', 'ro',
+    'cs', 'sk', 'hu', 'sv', 'no', 'da',
+    'fi', 'el', 'bg', 'hr', 'sr', 'ar',
+    'he', 'zh', 'ja', 'ko', 'hi', 'id',
+  };
 
-  String get flagCode => code.toUpperCase();
+  static const Set<String> _rtlCodes = {'ar', 'he'};
+
+  static const Map<String, String> _flagByCode = {
+    'en': 'EN',
+    'fr': 'FR',
+    'es': 'ES',
+    'de': 'DE',
+    'nl': 'NL',
+    'it': 'IT',
+    'pt': 'PT',
+    'ru': 'RU',
+    'pl': 'PL',
+    'tr': 'TR',
+    'uk': 'UA',
+    'ro': 'RO',
+    'cs': 'CZ',
+    'sk': 'SK',
+    'hu': 'HU',
+    'sv': 'SE',
+    'no': 'NO',
+    'da': 'DK',
+    'fi': 'FI',
+    'el': 'GR',
+    'bg': 'BG',
+    'hr': 'HR',
+    'sr': 'RS',
+    'ar': 'SA',
+    'he': 'IL',
+    'zh': 'CN',
+    'ja': 'JP',
+    'ko': 'KR',
+    'hi': 'IN',
+    'id': 'ID',
+  };
+
+  String get flagCode => _flagByCode[code] ?? code.toUpperCase();
+
+  bool get isRtl => _rtlCodes.contains(code);
 
   /// Resolves an explicit language code, or auto-detects from the OS locale
   /// (defaulting to English `'en'`).
@@ -39,7 +110,10 @@ class AppL10n {
     final clean = configured.trim().toLowerCase();
     if (_codes.contains(clean)) return clean;
     try {
-      final sys = Platform.localeName.split(RegExp(r'[_-]')).first.toLowerCase();
+      var sys = Platform.localeName.split(RegExp(r'[_-]')).first.toLowerCase();
+      if (sys == 'nb' || sys == 'nn') sys = 'no';
+      if (sys == 'iw') sys = 'he';
+      if (sys == 'in') sys = 'id';
       if (_codes.contains(sys)) return sys;
     } catch (_) {
       // Fallback to English
@@ -52,20 +126,29 @@ class AppL10n {
     return scope?.l10n ?? const AppL10n('en');
   }
 
+  static Map<String, String>? _extendedLocaleTable(String code) =>
+      kLocalesWestNorth[code] ??
+      kLocalesCentralEast[code] ??
+      kLocalesBalkansMed[code] ??
+      kLocalesAsiaMena[code];
+
   String t(String key, [Map<String, String> params = const {}]) {
-    final extra = _extraStrings[code] ?? _extraStrings['en']!;
-    final table = _strings[code] ?? _strings['en']!;
-    var value = extra[key] ??
-        table[key] ??
-        _extraStrings['en']![key] ??
-        _strings['en']![key] ??
-        key;
+    final extended = _extendedLocaleTable(code);
+    String? value;
+    if (extended != null) {
+      value = extended[key];
+    } else {
+      final extra = _extraStrings[code];
+      final table = _strings[code];
+      value = extra?[key] ?? table?[key];
+    }
+    value ??= _extraStrings['en']![key] ?? _strings['en']![key] ?? key;
     if (params.isNotEmpty) {
       params.forEach((k, v) {
-        value = value.replaceAll('{$k}', v);
+        value = value!.replaceAll('{$k}', v);
       });
     }
-    return value;
+    return value!;
   }
 
   /// v2.2.0 additions & full-catalog wording overrides across all 6 languages.
@@ -140,7 +223,7 @@ class AppL10n {
       'custom_site_export': 'Export JSON',
       'custom_site_exported': 'RSS feeds JSON copied to clipboard.',
       'custom_site_import_title': 'Import RSS feeds (JSON)',
-      'custom_site_import_hint': 'Paste a JSON list exported from Torrent Seeder...',
+      'custom_site_import_hint': 'Paste a JSON list exported from Torrent To Seedr...',
       'custom_site_imported': '✅ {count} RSS feed(s) imported.',
       'custom_site_invalid_json': 'Invalid JSON format or no valid RSS feeds found.',
       'rss_presets_label': 'RSS search formats (tap to apply):',
@@ -249,7 +332,7 @@ class AppL10n {
       'custom_site_export': 'Exporter JSON',
       'custom_site_exported': 'Liste JSON des flux RSS copiée dans le presse-papiers.',
       'custom_site_import_title': 'Importer des flux RSS (JSON)',
-      'custom_site_import_hint': 'Collez ici une liste JSON exportée depuis Torrent Seeder...',
+      'custom_site_import_hint': 'Collez ici une liste JSON exportée depuis Torrent To Seedr...',
       'custom_site_imported': '✅ {count} flux RSS importé(s).',
       'custom_site_invalid_json': 'Format JSON invalide ou aucun flux RSS valide trouvé.',
       'rss_presets_label': 'Formats de recherche RSS (cliquer pour appliquer) :',
@@ -358,7 +441,7 @@ class AppL10n {
       'custom_site_export': 'Exportar JSON',
       'custom_site_exported': 'JSON de feeds RSS copiado al portapapeles.',
       'custom_site_import_title': 'Importar feeds RSS (JSON)',
-      'custom_site_import_hint': 'Pega aquí una lista JSON exportada desde Torrent Seeder...',
+      'custom_site_import_hint': 'Pega aquí una lista JSON exportada desde Torrent To Seedr...',
       'custom_site_imported': '✅ {count} feed(s) RSS importado(s).',
       'custom_site_invalid_json': 'Formato JSON inválido o sin feeds RSS válidos.',
       'rss_presets_label': 'Formatos de búsqueda RSS (toca para aplicar):',
@@ -467,7 +550,7 @@ class AppL10n {
       'custom_site_export': 'JSON exportieren',
       'custom_site_exported': 'JSON der RSS-Feeds in die Zwischenablage kopiert.',
       'custom_site_import_title': 'RSS-Feeds importieren (JSON)',
-      'custom_site_import_hint': 'Exportierte JSON-Liste aus Torrent Seeder einfügen...',
+      'custom_site_import_hint': 'Exportierte JSON-Liste aus Torrent To Seedr einfügen...',
       'custom_site_imported': '✅ {count} RSS-Feed(s) importiert.',
       'custom_site_invalid_json': 'Ungültiges JSON-Format oder keine gültigen RSS-Feeds.',
       'rss_presets_label': 'RSS-Suchformate (zum Anwenden antippen):',
@@ -576,7 +659,7 @@ class AppL10n {
       'custom_site_export': 'JSON exporteren',
       'custom_site_exported': 'JSON van RSS-feeds gekopieerd naar klembord.',
       'custom_site_import_title': 'RSS-feeds importeren (JSON)',
-      'custom_site_import_hint': 'Plak een JSON-lijst geëxporteerd uit Torrent Seeder...',
+      'custom_site_import_hint': 'Plak een JSON-lijst geëxporteerd uit Torrent To Seedr...',
       'custom_site_imported': '✅ {count} RSS-feed(s) geïmporteerd.',
       'custom_site_invalid_json': 'Ongeldig JSON-formaat of geen geldige RSS-feeds gevonden.',
       'rss_presets_label': 'RSS-zoekformaten (tik om toe te passen):',
@@ -685,7 +768,7 @@ class AppL10n {
       'custom_site_export': 'Esporta JSON',
       'custom_site_exported': 'JSON dei feed RSS copiato negli appunti.',
       'custom_site_import_title': 'Importa feed RSS (JSON)',
-      'custom_site_import_hint': 'Incolla una lista JSON esportata da Torrent Seeder...',
+      'custom_site_import_hint': 'Incolla una lista JSON esportata da Torrent To Seedr...',
       'custom_site_imported': '✅ {count} feed RSS importati.',
       'custom_site_invalid_json': 'Formato JSON non valido o nessun feed RSS valido trovato.',
       'rss_presets_label': 'Formati di ricerca RSS (tocca per applicare):',
@@ -738,9 +821,9 @@ class AppL10n {
       'tooltip_language': 'Change language',
       'tooltip_donate': 'Support project (GitHub Sponsors)',
       'tooltip_settings': 'Security, Seedr & sources settings',
-      'donate_title': 'Support Torrent Seeder',
+      'donate_title': 'Support Torrent To Seedr',
       'donate_body':
-          'Torrent Seeder is 100% free, open-source, and ad-free.\n\nIf you find this app helpful, you can support its development via GitHub Sponsors.',
+          'Torrent To Seedr is 100% free, open-source, and ad-free.\n\nIf you find this app helpful, you can support its development via GitHub Sponsors.',
       'donate_later': 'Later',
       'donate_cta': 'Donate (GitHub Sponsors)',
       'donate_copied': 'GitHub Sponsors link copied to clipboard.',
@@ -964,9 +1047,9 @@ class AppL10n {
       'tooltip_language': 'Changer de langue',
       'tooltip_donate': 'Soutenir le projet (GitHub Sponsors)',
       'tooltip_settings': 'Réglages sécurité, Seedr & sources',
-      'donate_title': 'Soutenir Torrent Seeder',
+      'donate_title': 'Soutenir Torrent To Seedr',
       'donate_body':
-          'Torrent Seeder est 100 % gratuit, open-source et sans publicité.\n\nSi l\'application vous est utile, vous pouvez soutenir son développement via GitHub Sponsors.',
+          'Torrent To Seedr est 100 % gratuit, open-source et sans publicité.\n\nSi l\'application vous est utile, vous pouvez soutenir son développement via GitHub Sponsors.',
       'donate_later': 'Plus tard',
       'donate_cta': 'Faire un don (GitHub Sponsors)',
       'donate_copied': 'Lien GitHub Sponsors copié dans le presse-papiers.',
@@ -1183,9 +1266,9 @@ class AppL10n {
       'tooltip_language': 'Cambiar idioma',
       'tooltip_donate': 'Apoyar el proyecto (GitHub Sponsors)',
       'tooltip_settings': 'Ajustes de seguridad, Seedr y fuentes',
-      'donate_title': 'Apoyar a Torrent Seeder',
+      'donate_title': 'Apoyar a Torrent To Seedr',
       'donate_body':
-          'Torrent Seeder es 100 % gratuito, de código abierto y sin publicidad.\n\nSi la aplicación te resulta útil, puedes apoyar su desarrollo mediante GitHub Sponsors.',
+          'Torrent To Seedr es 100 % gratuito, de código abierto y sin publicidad.\n\nSi la aplicación te resulta útil, puedes apoyar su desarrollo mediante GitHub Sponsors.',
       'donate_later': 'Más tarde',
       'donate_cta': 'Donar (GitHub Sponsors)',
       'donate_copied': 'Enlace de GitHub Sponsors copiado al portapapeles.',
@@ -1402,9 +1485,9 @@ class AppL10n {
       'tooltip_language': 'Sprache ändern',
       'tooltip_donate': 'Projekt unterstützen (GitHub Sponsors)',
       'tooltip_settings': 'Sicherheit, Seedr & Quellen',
-      'donate_title': 'Torrent Seeder unterstützen',
+      'donate_title': 'Torrent To Seedr unterstützen',
       'donate_body':
-          'Torrent Seeder ist 100 % kostenlos, Open-Source und werbefrei.\n\nWenn Ihnen die App gefällt, können Sie die Entwicklung über GitHub Sponsors unterstützen.',
+          'Torrent To Seedr ist 100 % kostenlos, Open-Source und werbefrei.\n\nWenn Ihnen die App gefällt, können Sie die Entwicklung über GitHub Sponsors unterstützen.',
       'donate_later': 'Später',
       'donate_cta': 'Spenden (GitHub Sponsors)',
       'donate_copied': 'GitHub-Sponsors-Link in die Zwischenablage kopiert.',
@@ -1621,9 +1704,9 @@ class AppL10n {
       'tooltip_language': 'Taal wijzigen',
       'tooltip_donate': 'Steun het project (GitHub Sponsors)',
       'tooltip_settings': 'Beveiliging, Seedr & bronnen',
-      'donate_title': 'Steun Torrent Seeder',
+      'donate_title': 'Steun Torrent To Seedr',
       'donate_body':
-          'Torrent Seeder is 100% gratis, open-source en reclamevrij.\n\nAls deze app nuttig voor je is, kun je de ontwikkeling steunen via GitHub Sponsors.',
+          'Torrent To Seedr is 100% gratis, open-source en reclamevrij.\n\nAls deze app nuttig voor je is, kun je de ontwikkeling steunen via GitHub Sponsors.',
       'donate_later': 'Later',
       'donate_cta': 'Doneren (GitHub Sponsors)',
       'donate_copied': 'GitHub Sponsors-link gekopieerd naar klembord.',
@@ -1840,9 +1923,9 @@ class AppL10n {
       'tooltip_language': 'Cambia lingua',
       'tooltip_donate': 'Sostieni il progetto (GitHub Sponsors)',
       'tooltip_settings': 'Impostazioni sicurezza, Seedr e fonti',
-      'donate_title': 'Sostieni Torrent Seeder',
+      'donate_title': 'Sostieni Torrent To Seedr',
       'donate_body':
-          'Torrent Seeder è 100% gratuito, open-source e senza pubblicità.\n\nSe l\'app ti è utile, puoi sostenerne lo sviluppo tramite GitHub Sponsors.',
+          'Torrent To Seedr è 100% gratuito, open-source e senza pubblicità.\n\nSe l\'app ti è utile, puoi sostenerne lo sviluppo tramite GitHub Sponsors.',
       'donate_later': 'Più tardi',
       'donate_cta': 'Dona (GitHub Sponsors)',
       'donate_copied': 'Link GitHub Sponsors copiato negli appunti.',

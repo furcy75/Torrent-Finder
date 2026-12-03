@@ -22,7 +22,7 @@ class NfoService {
   static const Duration _timeout = Duration(seconds: 10);
   static const int _maxNfoChars = 65536;
   static const Map<String, String> _headers = {
-    'User-Agent': 'TorrentSeeder/2.0 (Standalone-NFO)',
+    'User-Agent': 'TorrentToSeedr/2.0 (Standalone-NFO)',
   };
 
   Future<NfoDetails> fetchDetails(TorrentResult torrent) async {
@@ -132,7 +132,9 @@ class NfoService {
 
   Future<NfoDetails?> _fetchArchiveOrgNfo(String identifier) async {
     try {
-      final uri = Uri.https('archive.org', '/metadata/$identifier');
+      final safeId = Uri.encodeComponent(identifier.trim());
+      if (safeId.isEmpty) return null;
+      final uri = Uri.https('archive.org', '/metadata/$safeId');
       final resp = await http.get(uri, headers: _headers).timeout(_timeout);
       if (resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
@@ -143,10 +145,13 @@ class NfoService {
       String? rawNfoFileText;
       for (final f in files) {
         final name = (f['name'] ?? '').toString();
-        if (name.toLowerCase().endsWith('.nfo')) {
-          final nfoUri = Uri.https('archive.org', '/download/$identifier/$name');
+        if (name.toLowerCase().endsWith('.nfo') && !name.contains('..')) {
+          final encodedPath = name.split('/').map(Uri.encodeComponent).join('/');
+          final nfoUri = Uri.https('archive.org', '/download/$safeId/$encodedPath');
           final nfoResp = await http.get(nfoUri, headers: _headers).timeout(_timeout);
-          if (nfoResp.statusCode == 200 && nfoResp.body.isNotEmpty) {
+          if (nfoResp.statusCode == 200 &&
+              nfoResp.body.isNotEmpty &&
+              nfoResp.bodyBytes.length <= 512 * 1024) {
             rawNfoFileText = nfoResp.body;
           }
           break;

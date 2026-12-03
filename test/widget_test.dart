@@ -11,7 +11,7 @@ import 'package:safetorrent/ui/widgets/country_flag.dart';
 
 void main() {
   testWidgets(
-      'Torrent Seeder splits Info Lookup & editable Torrent Search, uses Seedr login/password only, and switches 6 languages',
+      'Torrent To Seedr splits Info Lookup & editable Torrent Search, uses Seedr login/password only, and switches 6 languages',
       (tester) async {
     final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_widget_');
     addTearDown(() {
@@ -24,11 +24,11 @@ void main() {
       () => storage.updateSettings(const AppSettings(appLanguage: 'en')),
     );
 
-    await tester.pumpWidget(TorrentSeederApp(storage: storage));
+    await tester.pumpWidget(TorrentToSeedrApp(storage: storage));
     await tester.pumpAndSettle();
 
     // Launches cleanly in English with separated Info Lookup and Torrent Search sections
-    expect(find.text('Torrent Seeder'), findsOneWidget);
+    expect(find.text('Torrent To Seedr'), findsOneWidget);
     expect(find.text('Movie / TV Series Info Lookup (optional)'), findsOneWidget);
     expect(find.text('Torrent Search'), findsOneWidget);
     expect(find.byKey(const Key('info_lookup_field')), findsOneWidget);
@@ -74,7 +74,7 @@ void main() {
     // Donate icon opens GitHub Sponsors dialog in active language
     await tester.tap(find.byIcon(Icons.volunteer_activism_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Torrent Seeder unterstützen'), findsOneWidget);
+    expect(find.text('Torrent To Seedr unterstützen'), findsOneWidget);
     await tester.tap(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('Später')),
     );
@@ -89,9 +89,11 @@ void main() {
     expect(find.text('Code Appareil (Recommandé)'), findsNothing);
   });
 
-  test('AppL10n provides complete translations for all 6 languages (en, fr, es, de, nl, it)', () {
+  test('AppL10n provides complete translations for all 30 supported languages', () {
+    expect(AppL10n.supported.length, equals(30));
     for (final lang in AppL10n.supported) {
       final l10n = AppL10n(lang.code);
+      expect(l10n.flagCode, equals(lang.flagCode));
       expect(l10n.t('info_section_title'), isNot(equals('info_section_title')));
       expect(l10n.t('torrent_section_title'), isNot(equals('torrent_section_title')));
       expect(l10n.t('dl_done_title'), isNot(equals('dl_done_title')));
@@ -121,6 +123,9 @@ void main() {
       expect(l10n.t('seedr_wishlist_header'), isNot(equals('seedr_wishlist_header')));
       expect(l10n.t('video_preview_btn'), isNot(equals('video_preview_btn')));
     }
+    expect(const AppL10n('ar').isRtl, isTrue);
+    expect(const AppL10n('he').isRtl, isTrue);
+    expect(const AppL10n('fr').isRtl, isFalse);
   });
 
   test('ReleaseParser detects DE, NL, IT, FR, ES, EN, MULTI flags for result cards', () {
@@ -130,25 +135,20 @@ void main() {
     expect(ReleaseParser.detectLanguages('Film.2024.MULTI.TRUEFRENCH.1080p'), containsAll(['MULTI', 'FR']));
   });
 
-  testWidgets('CountryFlag renders vector flags for EN, FR, ES, DE, NL, IT, MULTI without errors',
+  testWidgets('CountryFlag renders vector flags for all 30 languages + MULTI without errors',
       (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: Row(
+          body: Wrap(
             children: [
-              CountryFlag(code: 'EN'),
-              CountryFlag(code: 'FR'),
-              CountryFlag(code: 'ES'),
-              CountryFlag(code: 'DE'),
-              CountryFlag(code: 'NL'),
-              CountryFlag(code: 'IT'),
-              CountryFlag(code: 'MULTI'),
+              ...AppL10n.supported.map((opt) => CountryFlag(code: opt.flagCode)),
+              const CountryFlag(code: 'MULTI'),
             ],
           ),
         ),
       ),
     );
-    expect(find.byType(CountryFlag), findsNWidgets(7));
+    expect(find.byType(CountryFlag), findsNWidgets(AppL10n.supported.length + 1));
   });
 }

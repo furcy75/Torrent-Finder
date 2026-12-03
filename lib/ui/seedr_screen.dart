@@ -58,6 +58,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
   String? _folderError;
   Timer? _liveTransferTimer;
   int _lastHandledSignal = 0;
+  int _loadSeq = 0;
+  String? _loadedAccountId;
 
   @override
   void initState() {
@@ -73,9 +75,35 @@ class _SeedrScreenState extends State<SeedrScreen> {
     if (widget.refreshSignal != _lastHandledSignal) {
       _lastHandledSignal = widget.refreshSignal;
       if (_seedr.isConnected && !_showAddAccountForm) {
+        final activeId = _seedr.activeAccount?.id;
+        if (activeId != _loadedAccountId) {
+          _resetExplorerState();
+        }
         _loadFolder(folderId: _currentFolderId);
+      } else if (!_seedr.isConnected) {
+        _resetExplorerState();
       }
     }
+  }
+
+  void _resetExplorerState() {
+    _liveTransferTimer?.cancel();
+    _liveTransferTimer = null;
+    _loadSeq++;
+    _loadedAccountId = null;
+    _contents = null;
+    _subFolderContents = {};
+    _expandedFolders.clear();
+    _loadingFolderIds.clear();
+    _wishlist = const [];
+    _folderStack.clear();
+    _folderError = null;
+  }
+
+  void _resetExpansion() {
+    _expandedFolders.clear();
+    _subFolderContents = {};
+    _loadingFolderIds.clear();
   }
 
   @override
@@ -115,13 +143,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
     setState(() {
       _showAddAccountForm = false;
       _authError = null;
-      _contents = null;
-      _subFolderContents = {};
-      _expandedFolders.clear();
-      _loadingFolderIds.clear();
-      _wishlist = const [];
-      _folderStack.clear();
-      _folderError = null;
+      _resetExplorerState();
     });
     widget.onSessionChanged();
     await _loadFolder();
@@ -159,8 +181,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
       setState(() {
         _authBusy = false;
         _showAddAccountForm = false;
-        _contents = null;
-        _folderStack.clear();
+        _resetExplorerState();
       });
       widget.onSessionChanged();
       _showSnack(l10n.t('account_connected', {'name': session.displayName}));
@@ -252,12 +273,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
     await _seedr.disconnectAccount(active.id);
     if (!mounted) return;
     setState(() {
-      _contents = null;
-      _subFolderContents = {};
-      _expandedFolders.clear();
-      _loadingFolderIds.clear();
-      _folderStack.clear();
-      _folderError = null;
+      _resetExplorerState();
       _showAddAccountForm = false;
     });
     widget.onSessionChanged();
@@ -271,8 +287,15 @@ class _SeedrScreenState extends State<SeedrScreen> {
   // Live Seedr Folder / Transfer / Download Operations
   // -------------------------------------------------------------------
   Future<void> _loadFolder({String? folderId, bool silent = false}) async {
+    if (!mounted) return;
     final active = _seedr.activeAccount;
     if (active == null) return;
+    if (_loadedAccountId != null && _loadedAccountId != active.id) {
+      setState(() => _resetExplorerState());
+      folderId = null;
+    }
+    final seq = ++_loadSeq;
+    final requestedAccountId = active.id;
     if (!silent) {
       setState(() {
         _loadingFolder = true;
@@ -286,9 +309,12 @@ class _SeedrScreenState extends State<SeedrScreen> {
       ]);
       final data = results[0] as SeedrFolderContents;
       final wishlist = results[1] as List<SeedrWishlistItem>;
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq || _seedr.activeAccount?.id != requestedAccountId) {
+        return;
+      }
       final validIds = data.folders.map((f) => f.id).toSet();
       setState(() {
+        _loadedAccountId = requestedAccountId;
         _loadingFolder = false;
         _contents = data;
         _wishlist = wishlist;
@@ -309,17 +335,25 @@ class _SeedrScreenState extends State<SeedrScreen> {
         _refreshExpandedFolders(active);
       }
     } on SeedrApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingFolder = false;
-        _folderError = e.message;
-      });
+      if (!mounted || seq != _loadSeq || _seedr.activeAccount?.id != requestedAccountId) {
+        return;
+      }
+      if (!silent) {
+        setState(() {
+          _loadingFolder = false;
+          _folderError = e.message;
+        });
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingFolder = false;
-        _folderError = '$e';
-      });
+      if (!mounted || seq != _loadSeq || _seedr.activeAccount?.id != requestedAccountId) {
+        return;
+      }
+      if (!silent) {
+        setState(() {
+          _loadingFolder = false;
+          _folderError = '$e';
+        });
+      }
     }
   }
 
@@ -378,6 +412,10 @@ class _SeedrScreenState extends State<SeedrScreen> {
     final l10n = AppL10n.of(context);
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) return;
+    final scheme = uri.scheme.toLowerCase();
+    if ((scheme != 'https' && scheme != 'http') || uri.host.isEmpty) {
+      return;
+    }
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
       await Clipboard.setData(ClipboardData(text: rawUrl));
@@ -1027,7 +1065,10 @@ class _SeedrScreenState extends State<SeedrScreen> {
                   IconButton(
                     tooltip: l10n.t('parent_folder'),
                     onPressed: () {
-                      setState(() => _folderStack.removeLast());
+                      setState(() {
+                        _folderStack.removeLast();
+                        _resetExpansion();
+                      });
                       _loadFolder(folderId: _currentFolderId);
                     },
                     icon: const Icon(Icons.arrow_back),
@@ -1193,7 +1234,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
                                     onTap: () {
                                       final sf = sub.folders[i];
                                       setState(() {
-                                        _expandedFolders.clear();
+                                        _resetExpansion();
+                                        _folderStack.add((f.id, f.name));
                                         _folderStack.add((sf.id, sf.name));
                                       });
                                       _loadFolder(folderId: sf.id);

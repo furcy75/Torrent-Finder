@@ -37,42 +37,56 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     super.dispose();
   }
 
+  bool _adding = false;
+
   Future<void> _addManual() async {
+    if (_adding) return;
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
     final notes = _notesCtrl.text.trim();
+    _adding = true;
 
-    MovieSuggestion? resolved;
-    if (_manualType != MediaType.other) {
-      final hits = await _allocineService.resolveTitles(title, mediaType: _manualType, limit: 1);
-      if (hits.isNotEmpty) resolved = hits.first;
-    }
+    try {
+      MovieSuggestion? resolved;
+      if (_manualType != MediaType.other) {
+        try {
+          final hits = await _allocineService.resolveTitles(
+            title,
+            mediaType: _manualType,
+            limit: 1,
+          );
+          if (hits.isNotEmpty) resolved = hits.first;
+        } catch (_) {}
+      }
 
-    await widget.storage.addToWatchlist(
-      WatchlistItem(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
-        titleFr: resolved?.titleFr ?? title,
-        titleOriginal: resolved?.titleOriginal,
-        titleEn: resolved?.titleEn,
-        titleEs: resolved?.titleEs,
-        posterUrl: resolved?.posterUrl,
-        mediaType: _manualType,
-        tvMazeId: resolved?.tvMazeId,
-        seriesStatus: resolved?.seriesStatus,
-        seasonCount: resolved?.seasonCount,
-        nextSeasonInfo: resolved?.nextSeasonInfo,
-        nextReleaseDate: resolved?.nextReleaseDate,
-        year: resolved?.year,
-        languages: const [LanguageFilter.all],
-        notes: notes.isNotEmpty ? notes : null,
-        createdAt: DateTime.now().toUtc(),
-      ),
-    );
-    _titleCtrl.clear();
-    _notesCtrl.clear();
-    if (mounted) {
-      setState(() {});
-      widget.onDataChanged();
+      await widget.storage.addToWatchlist(
+        WatchlistItem(
+          id: '${DateTime.now().microsecondsSinceEpoch}',
+          titleFr: resolved?.titleFr ?? title,
+          titleOriginal: resolved?.titleOriginal,
+          titleEn: resolved?.titleEn,
+          titleEs: resolved?.titleEs,
+          posterUrl: resolved?.posterUrl,
+          mediaType: _manualType,
+          tvMazeId: resolved?.tvMazeId,
+          seriesStatus: resolved?.seriesStatus,
+          seasonCount: resolved?.seasonCount,
+          nextSeasonInfo: resolved?.nextSeasonInfo,
+          nextReleaseDate: resolved?.nextReleaseDate,
+          year: resolved?.year,
+          languages: const [LanguageFilter.all],
+          notes: notes.isNotEmpty ? notes : null,
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      _titleCtrl.clear();
+      _notesCtrl.clear();
+      if (mounted) {
+        setState(() {});
+        widget.onDataChanged();
+      }
+    } finally {
+      _adding = false;
     }
   }
 
@@ -89,40 +103,47 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Future<void> _refreshSeriesDate(WatchlistItem item) async {
     final l10n = AppL10n.of(context);
     setState(() => _refreshingIds.add(item.id));
-    final info = await _allocineService.refreshSeriesSchedule(
-      tvMazeId: item.tvMazeId,
-      fallbackTitle: item.titleEn ?? item.titleOriginal ?? item.titleFr,
-    );
-    if (info != null) {
-      await widget.storage.updateWatchlistItem(
-        item.copyWith(
-          tvMazeId: info.tvMazeId,
-          seriesStatus: info.status ?? item.seriesStatus,
-          seasonCount: info.seasonCount ?? item.seasonCount,
-          nextSeasonInfo: info.nextSeasonInfo ?? item.nextSeasonInfo,
-          nextReleaseDate: info.nextReleaseDate ?? item.nextReleaseDate,
-          posterUrl: item.posterUrl ?? info.posterUrl,
-        ),
+    try {
+      final info = await _allocineService.refreshSeriesSchedule(
+        tvMazeId: item.tvMazeId,
+        fallbackTitle: item.titleEn ?? item.titleOriginal ?? item.titleFr,
       );
-    }
-    if (mounted) {
-      setState(() => _refreshingIds.remove(item.id));
-      widget.onDataChanged();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 2),
-            content: Text(
-              info?.nextSeasonInfo != null
-                  ? '${item.titleFr} : ${info!.nextSeasonInfo}'
-                  : l10n.t('schedule_checked', {
-                      'title': item.titleFr,
-                      'status': info?.status ?? l10n.t('no_new_date'),
-                    }),
-            ),
+      if (info != null) {
+        await widget.storage.updateWatchlistItem(
+          item.copyWith(
+            tvMazeId: info.tvMazeId,
+            seriesStatus: info.status ?? item.seriesStatus,
+            seasonCount: info.seasonCount ?? item.seasonCount,
+            nextSeasonInfo: info.nextSeasonInfo ?? item.nextSeasonInfo,
+            nextReleaseDate: info.nextReleaseDate ?? item.nextReleaseDate,
+            posterUrl: item.posterUrl ?? info.posterUrl,
           ),
         );
+      }
+      if (mounted) {
+        widget.onDataChanged();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 2),
+              content: Text(
+                info?.nextSeasonInfo != null
+                    ? '${item.titleFr} : ${info!.nextSeasonInfo}'
+                    : l10n.t('schedule_checked', {
+                        'title': item.titleFr,
+                        'status': info?.status ?? l10n.t('no_new_date'),
+                      }),
+              ),
+            ),
+          );
+      }
+    } catch (_) {
+      // ignore transient network errors
+    } finally {
+      if (mounted) {
+        setState(() => _refreshingIds.remove(item.id));
+      }
     }
   }
 
@@ -391,6 +412,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                       TextButton.icon(
                         onPressed: () async {
                           await widget.storage.deleteWatchlistItem(item.id);
+                          if (!mounted) return;
                           setState(() {});
                           widget.onDataChanged();
                         },

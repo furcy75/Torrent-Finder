@@ -13,20 +13,20 @@ void main(List<String> args) {
       break;
     }
   }
-  runApp(TorrentSeederApp(initialTorrentPath: initialTorrentPath));
+  runApp(TorrentToSeedrApp(initialTorrentPath: initialTorrentPath));
 }
 
-class TorrentSeederApp extends StatefulWidget {
-  const TorrentSeederApp({super.key, this.storage, this.initialTorrentPath});
+class TorrentToSeedrApp extends StatefulWidget {
+  const TorrentToSeedrApp({super.key, this.storage, this.initialTorrentPath});
 
   final LocalStorageService? storage;
   final String? initialTorrentPath;
 
   @override
-  State<TorrentSeederApp> createState() => _TorrentSeederAppState();
+  State<TorrentToSeedrApp> createState() => _TorrentToSeedrAppState();
 }
 
-class _TorrentSeederAppState extends State<TorrentSeederApp> {
+class _TorrentToSeedrAppState extends State<TorrentToSeedrApp> {
   late final LocalStorageService _storage = widget.storage ?? LocalStorageService();
   late String _langCode = AppL10n.resolveCode(_storage.settings.appLanguage);
 
@@ -45,11 +45,17 @@ class _TorrentSeederAppState extends State<TorrentSeederApp> {
       surface: const Color(0xFF0F172A),
     );
 
+    final l10n = AppL10n(_langCode);
+
     return AppL10nScope(
-      l10n: AppL10n(_langCode),
+      l10n: l10n,
       child: MaterialApp(
-        title: 'Torrent Seeder',
+        title: 'Torrent To Seedr',
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => Directionality(
+          textDirection: l10n.isRtl ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        ),
         theme: ThemeData(
           useMaterial3: true,
           colorScheme: scheme,

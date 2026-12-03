@@ -63,26 +63,30 @@ class _SeedrPickerDialogState extends State<SeedrPickerDialog> {
 
   Future<void> _refreshQuotas() async {
     setState(() => _loading = true);
-    final fresh = await _seedr.fetchAllAccountsQuota();
-    if (!mounted) return;
-    fresh.sort((a, b) {
-      int rank(SeedrAccountQuota q) {
-        final fit = q.canFit(widget.torrentSizeBytes);
-        if (fit == true && !q.hasActiveDownloads) return 0;
-        if (fit == true) return 1;
-        if (fit == null && !q.hasActiveDownloads) return 2;
-        if (fit == null) return 3;
-        return 4;
-      }
+    try {
+      final fresh = await _seedr.fetchAllAccountsQuota();
+      if (!mounted) return;
+      fresh.sort((a, b) {
+        int rank(SeedrAccountQuota q) {
+          final fit = q.canFit(widget.torrentSizeBytes);
+          if (fit == true && !q.hasActiveDownloads) return 0;
+          if (fit == true) return 1;
+          if (fit == null && !q.hasActiveDownloads) return 2;
+          if (fit == null) return 3;
+          return 4;
+        }
 
-      final cmp = rank(a).compareTo(rank(b));
-      if (cmp != 0) return cmp;
-      return (b.spaceFree ?? -1).compareTo(a.spaceFree ?? -1);
-    });
-    setState(() {
-      _quotas = fresh;
-      _loading = false;
-    });
+        final cmp = rank(a).compareTo(rank(b));
+        if (cmp != 0) return cmp;
+        return (b.spaceFree ?? -1).compareTo(a.spaceFree ?? -1);
+      });
+      setState(() {
+        _quotas = fresh;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -94,9 +98,10 @@ class _SeedrPickerDialogState extends State<SeedrPickerDialog> {
         : l10n.t('picker_size_unknown');
 
     void confirmTop() {
-      if (_quotas.isNotEmpty) {
-        Navigator.of(context).pop(_quotas.first.account);
-      }
+      if (_loading || _quotas.isEmpty) return;
+      final top = _quotas.first;
+      if (top.canFit(widget.torrentSizeBytes) == false) return;
+      Navigator.of(context).pop(top.account);
     }
 
     return CallbackShortcuts(

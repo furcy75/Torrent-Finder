@@ -225,8 +225,19 @@ class VideoPreviewService {
       final cmd = Platform.isWindows ? 'where' : 'which';
       final res = await Process.run(cmd, [binaryName]);
       if (res.exitCode == 0) {
-        final first = res.stdout.toString().split(RegExp(r'\r?\n')).first.trim();
-        if (first.isNotEmpty) return first;
+        final cwdLower = Directory.current.path.toLowerCase();
+        final lines = res.stdout.toString().split(RegExp(r'\r?\n'));
+        for (final raw in lines) {
+          final candidate = raw.trim();
+          if (candidate.isEmpty) continue;
+          // On Windows, `where` checks the current working directory first —
+          // skip any binary located inside CWD to prevent CWD hijacking.
+          if (Platform.isWindows &&
+              File(candidate).parent.path.toLowerCase() == cwdLower) {
+            continue;
+          }
+          return candidate;
+        }
       }
     } catch (_) {
       // ignore

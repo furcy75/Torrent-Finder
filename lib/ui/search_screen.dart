@@ -188,7 +188,12 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  int _infoSeq = 0;
+  int _searchSeq = 0;
+
   void _resetAllToZero() {
+    _infoSeq++;
+    _searchSeq++;
     setState(() {
       _infoCtrl.clear();
       _torrentQueryCtrl.clear();
@@ -252,6 +257,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     FocusScope.of(context).unfocus();
 
+    final seq = ++_infoSeq;
     setState(() {
       _loadingInfo = true;
       _hasLookedUpInfo = true;
@@ -260,12 +266,18 @@ class _SearchScreenState extends State<SearchScreen> {
       _selectedMedia = null;
     });
 
-    final hits = await _allocineService.resolveTitles(query, mediaType: _mediaType);
-    if (!mounted) return;
-    setState(() {
-      _loadingInfo = false;
-      _suggestions = hits;
-    });
+    try {
+      final hits = await _allocineService.resolveTitles(query, mediaType: _mediaType);
+      if (!mounted || seq != _infoSeq) return;
+      setState(() {
+        _loadingInfo = false;
+        _suggestions = hits;
+      });
+    } catch (_) {
+      if (mounted && seq == _infoSeq) {
+        setState(() => _loadingInfo = false);
+      }
+    }
   }
 
   void _skipInfoStep() {
@@ -330,6 +342,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     FocusScope.of(context).unfocus();
 
+    final seq = ++_searchSeq;
     setState(() {
       _searchingTorrents = true;
       _hasSearchedTorrents = true;
@@ -338,50 +351,57 @@ class _SearchScreenState extends State<SearchScreen> {
       _indexerErrors = {};
     });
 
-    final summary = await _indexersService.search(
-      query: rawQuery,
-      mediaType: _selectedMedia?.mediaType ?? _mediaType,
-      includeAllLanguages: true,
-      settings: widget.storage.settings,
-    );
-
-    final nowUtc = DateTime.now().toUtc();
-    var matchedIdx = _activeWatchlistId != null
-        ? widget.storage.watchlist.indexWhere((e) => e.id == _activeWatchlistId)
-        : -1;
-    if (matchedIdx == -1) {
-      final lowQ = rawQuery.toLowerCase();
-      final lowSel = _selectedMedia?.titleFr.toLowerCase();
-      matchedIdx = widget.storage.watchlist.indexWhere(
-        (e) =>
-            e.titleFr.toLowerCase() == lowQ ||
-            (lowSel != null && e.titleFr.toLowerCase() == lowSel),
+    try {
+      final summary = await _indexersService.search(
+        query: rawQuery,
+        mediaType: _selectedMedia?.mediaType ?? _mediaType,
+        includeAllLanguages: true,
+        settings: widget.storage.settings,
       );
-    }
-    if (matchedIdx != -1) {
-      final item = widget.storage.watchlist[matchedIdx];
-      await widget.storage.updateWatchlistItem(
-        item.copyWith(
-          posterUrl: _selectedMedia?.posterUrl ?? item.posterUrl,
-          found: summary.results.isNotEmpty,
-          lastResultCount: summary.results.length,
-          lastCheckedAt: nowUtc,
-        ),
-      );
-    }
-    _activeWatchlistId = null;
+      if (!mounted || seq != _searchSeq) return;
 
-    if (!mounted) return;
-    setState(() {
-      _searchingTorrents = false;
-      _results = summary.results;
-      _queriedIndexers = summary.indexersQueried;
-      _countsByIndexer = summary.countsByIndexer;
-      _indexerErrors = summary.errors;
-      _resolvedThumbnails.clear();
-    });
-    widget.onDataChanged();
-    _resolveResultThumbnails(summary.results);
+      final nowUtc = DateTime.now().toUtc();
+      var matchedIdx = _activeWatchlistId != null
+          ? widget.storage.watchlist.indexWhere((e) => e.id == _activeWatchlistId)
+          : -1;
+      if (matchedIdx == -1) {
+        final lowQ = rawQuery.toLowerCase();
+        final lowSel = _selectedMedia?.titleFr.toLowerCase();
+        matchedIdx = widget.storage.watchlist.indexWhere(
+          (e) =>
+              e.titleFr.toLowerCase() == lowQ ||
+              (lowSel != null && e.titleFr.toLowerCase() == lowSel),
+        );
+      }
+      if (matchedIdx != -1) {
+        final item = widget.storage.watchlist[matchedIdx];
+        await widget.storage.updateWatchlistItem(
+          item.copyWith(
+            posterUrl: _selectedMedia?.posterUrl ?? item.posterUrl,
+            found: summary.results.isNotEmpty,
+            lastResultCount: summary.results.length,
+            lastCheckedAt: nowUtc,
+          ),
+        );
+      }
+      _activeWatchlistId = null;
+
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        _searchingTorrents = false;
+        _results = summary.results;
+        _queriedIndexers = summary.indexersQueried;
+        _countsByIndexer = summary.countsByIndexer;
+        _indexerErrors = summary.errors;
+        _resolvedThumbnails.clear();
+      });
+      widget.onDataChanged();
+      _resolveResultThumbnails(summary.results);
+    } catch (_) {
+      if (mounted && seq == _searchSeq) {
+        setState(() => _searchingTorrents = false);
+      }
+    }
   }
 
   /// Resolves visual cover art / posters asynchronously for torrent results that
@@ -1469,7 +1489,10 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => setState(() => _selectedMedia = null),
+                        onPressed: () => setState(() {
+                          _selectedMedia = null;
+                          if (_suggestions.isEmpty) _hasLookedUpInfo = false;
+                        }),
                         child: Text(
                           media.mediaType == MediaType.series
                               ? l10n.t('change_series')

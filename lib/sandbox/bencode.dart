@@ -29,7 +29,7 @@ class DecodedTorrentRoot {
 
 class Bencode {
   static const int maxDepth = 32;
-  static const int maxItems = 15000;
+  static const int maxItems = 60000;
   static const int maxPayloadBytes = 2 * 1024 * 1024;
 
   static Object? decode(Uint8List data) {
@@ -162,17 +162,32 @@ class _BencodeDecoder {
     throw BencodeException('Jeton Bencode invalide (0x${byte.toRadixString(16)}) à $pos');
   }
 
+  static final RegExp _canonicalInt = RegExp(r'^(0|-?[1-9][0-9]*)$');
+  static final RegExp _canonicalLen = RegExp(r'^(0|[1-9][0-9]*)$');
+
+  /// Decodes a slice that must only contain printable ASCII; never throws
+  /// a [FormatException] (all failures surface as [BencodeException]).
+  String _strictAscii(int from, int to, String what) {
+    if (to - from > 20) {
+      throw BencodeException('$what Bencode trop long');
+    }
+    for (var i = from; i < to; i++) {
+      final b = data[i];
+      if (b < 0x20 || b > 0x7e) {
+        throw BencodeException('$what Bencode contient un octet invalide');
+      }
+    }
+    return String.fromCharCodes(data.sublist(from, to));
+  }
+
   int _decodeInt() {
     pos++; // skip 'i'
     final end = data.indexOf(0x65, pos); // 'e'
     if (end == -1) {
       throw BencodeException('Entier Bencode non terminé');
     }
-    final raw = ascii.decode(Uint8List.sublistView(data, pos, end), allowInvalid: false);
-    if (raw.isEmpty ||
-        raw == '-0' ||
-        raw.startsWith('-0') ||
-        (raw.startsWith('0') && raw.length > 1)) {
+    final raw = _strictAscii(pos, end, 'Entier');
+    if (!_canonicalInt.hasMatch(raw)) {
       throw BencodeException('Entier Bencode non canonique : "$raw"');
     }
     final parsed = int.tryParse(raw);
@@ -188,8 +203,8 @@ class _BencodeDecoder {
     if (colon == -1) {
       throw BencodeException('Longueur de chaîne Bencode non terminée');
     }
-    final lenStr = ascii.decode(Uint8List.sublistView(data, pos, colon), allowInvalid: false);
-    if (lenStr.isEmpty || (lenStr.startsWith('0') && lenStr.length > 1)) {
+    final lenStr = _strictAscii(pos, colon, 'Longueur');
+    if (!_canonicalLen.hasMatch(lenStr)) {
       throw BencodeException('Longueur de chaîne invalide : "$lenStr"');
     }
     final len = int.tryParse(lenStr);
@@ -227,6 +242,11 @@ class _BencodeDecoder {
       }
       final keyBytes = _decodeBytes();
       final key = latin1.decode(keyBytes);
+      // Duplicate keys would let different BitTorrent clients disagree on
+      // which value wins (first vs last) -> inspection bypass. Always reject.
+      if (map.containsKey(key)) {
+        throw BencodeException('Clé de dictionnaire dupliquée : "$key"');
+      }
       final valStart = pos;
       final val = _decode(depth);
       final valEnd = pos;

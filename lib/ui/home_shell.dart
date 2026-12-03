@@ -369,7 +369,7 @@ class _HomeShellState extends State<HomeShell> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Torrent Seeder',
+                    'Torrent To Seedr',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                   Text(
@@ -400,6 +400,7 @@ class _HomeShellState extends State<HomeShell> {
             key: const Key('language_switcher_btn'),
             tooltip: l10n.t('tooltip_language'),
             color: const Color(0xFF111C33),
+            constraints: const BoxConstraints(maxHeight: 420),
             initialValue: l10n.code,
             onSelected: _selectLanguage,
             itemBuilder: (_) => AppL10n.supported.map((opt) {
