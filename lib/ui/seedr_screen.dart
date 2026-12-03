@@ -50,10 +50,11 @@ class _SeedrScreenState extends State<SeedrScreen> {
   // Live account explorer state
   SeedrFolderContents? _contents;
   Map<String, SeedrFolderContents> _subFolderContents = {};
+  final Set<String> _expandedFolders = {};
+  final Set<String> _loadingFolderIds = {};
   List<SeedrWishlistItem> _wishlist = const [];
   final List<(String id, String name)> _folderStack = [];
   bool _loadingFolder = false;
-  bool _loadingSubFolders = false;
   String? _folderError;
   Timer? _liveTransferTimer;
   int _lastHandledSignal = 0;
@@ -116,6 +117,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
       _authError = null;
       _contents = null;
       _subFolderContents = {};
+      _expandedFolders.clear();
+      _loadingFolderIds.clear();
       _wishlist = const [];
       _folderStack.clear();
       _folderError = null;
@@ -251,7 +254,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
     setState(() {
       _contents = null;
       _subFolderContents = {};
-      _loadingSubFolders = false;
+      _expandedFolders.clear();
+      _loadingFolderIds.clear();
       _folderStack.clear();
       _folderError = null;
       _showAddAccountForm = false;
@@ -283,10 +287,15 @@ class _SeedrScreenState extends State<SeedrScreen> {
       final data = results[0] as SeedrFolderContents;
       final wishlist = results[1] as List<SeedrWishlistItem>;
       if (!mounted) return;
+      final validIds = data.folders.map((f) => f.id).toSet();
       setState(() {
         _loadingFolder = false;
         _contents = data;
         _wishlist = wishlist;
+        _expandedFolders.removeWhere((id) => !validIds.contains(id));
+        if (!silent) {
+          _subFolderContents.removeWhere((id, _) => !_expandedFolders.contains(id));
+        }
       });
       if (folderId == null || folderId.isEmpty || folderId == '0') {
         widget.onTransfersObserved?.call(
@@ -296,7 +305,9 @@ class _SeedrScreenState extends State<SeedrScreen> {
         );
       }
       _syncLiveTransferTimer();
-      _loadSubFolders(active, data.folders);
+      if (!silent && _expandedFolders.isNotEmpty) {
+        _refreshExpandedFolders(active);
+      }
     } on SeedrApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -312,41 +323,54 @@ class _SeedrScreenState extends State<SeedrScreen> {
     }
   }
 
-  Future<void> _loadSubFolders(
-    SeedrSession account,
-    List<SeedrFolderEntry> folders,
-  ) async {
-    if (folders.isEmpty) {
-      if (_subFolderContents.isNotEmpty && mounted) {
-        setState(() {
-          _subFolderContents = {};
-          _loadingSubFolders = false;
-        });
-      }
+  Future<void> _toggleFolderExpanded(SeedrFolderEntry folder) async {
+    if (_expandedFolders.contains(folder.id)) {
+      setState(() => _expandedFolders.remove(folder.id));
       return;
     }
-    if (mounted) {
-      setState(() => _loadingSubFolders = true);
+    final active = _seedr.activeAccount;
+    if (active == null) return;
+    setState(() => _expandedFolders.add(folder.id));
+    if (_subFolderContents.containsKey(folder.id) ||
+        _loadingFolderIds.contains(folder.id)) {
+      return;
     }
-    final batch = folders.take(15).toList();
+    setState(() => _loadingFolderIds.add(folder.id));
+    try {
+      final sub = await _seedr.listContents(account: active, folderId: folder.id);
+      if (!mounted || _seedr.activeAccount?.id != active.id) return;
+      setState(() {
+        _subFolderContents[folder.id] = sub;
+        _loadingFolderIds.remove(folder.id);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFolderIds.remove(folder.id);
+        _expandedFolders.remove(folder.id);
+      });
+      _showSnack('$e');
+    }
+  }
+
+  Future<void> _refreshExpandedFolders(SeedrSession account) async {
+    final ids = _expandedFolders.toList();
+    if (ids.isEmpty) return;
     final fetched = await Future.wait(
-      batch.map((f) async {
+      ids.map((id) async {
         try {
-          final sub = await _seedr.listContents(account: account, folderId: f.id);
-          return MapEntry(f.id, sub);
+          final sub = await _seedr.listContents(account: account, folderId: id);
+          return MapEntry(id, sub);
         } catch (_) {
           return null;
         }
       }),
     );
     if (!mounted || _seedr.activeAccount?.id != account.id) return;
-    final next = <String, SeedrFolderContents>{};
-    for (final entry in fetched.whereType<MapEntry<String, SeedrFolderContents>>()) {
-      next[entry.key] = entry.value;
-    }
     setState(() {
-      _subFolderContents = next;
-      _loadingSubFolders = false;
+      for (final entry in fetched.whereType<MapEntry<String, SeedrFolderContents>>()) {
+        _subFolderContents[entry.key] = entry.value;
+      }
     });
   }
 
@@ -1033,6 +1057,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
               ),
 
             ...c.folders.map((f) {
+              final isExpanded = _expandedFolders.contains(f.id);
+              final isLoading = _loadingFolderIds.contains(f.id);
               final sub = _subFolderContents[f.id];
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),
@@ -1043,40 +1069,55 @@ class _SeedrScreenState extends State<SeedrScreen> {
                     children: [
                       Row(
                         children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              setState(() => _folderStack.add((f.id, f.name)));
-                              _loadFolder(folderId: f.id);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                f.playVideo
-                                    ? Icons.video_library_outlined
-                                    : Icons.folder_outlined,
-                                color: const Color(0xFF38BDF8),
-                                size: 26,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SelectableText(
-                                  f.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => _toggleFolderExpanded(f),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isExpanded
+                                          ? Icons.expand_less
+                                          : Icons.expand_more,
+                                      color: const Color(0xFF94A3B8),
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      f.playVideo
+                                          ? Icons.video_library_outlined
+                                          : Icons.folder_outlined,
+                                      color: const Color(0xFF38BDF8),
+                                      size: 24,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          SelectableText(
+                                            f.name,
+                                            onTap: () => _toggleFolderExpanded(f),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            ReleaseParser.formatSize(f.sizeBytes),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xFF94A3B8),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  ReleaseParser.formatSize(f.sizeBytes),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                           if (f.playVideo)
@@ -1110,87 +1151,116 @@ class _SeedrScreenState extends State<SeedrScreen> {
                           ),
                         ],
                       ),
-                      if (sub == null && _loadingSubFolders)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 10),
-                          child: LinearProgressIndicator(minHeight: 2),
-                        )
-                      else if (sub != null &&
-                          (sub.files.isNotEmpty || sub.folders.isNotEmpty))
-                        Container(
-                          margin: const EdgeInsets.only(top: 10),
-                          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0B1120),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFF1E293B)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var i = 0; i < sub.folders.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(height: 14, color: Color(0xFF1E293B)),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(6),
-                                  onTap: () {
-                                    final sf = sub.folders[i];
-                                    setState(() => _folderStack.add((sf.id, sf.name)));
-                                    _loadFolder(folderId: sf.id);
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 4),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.subdirectory_arrow_right,
-                                          size: 16,
-                                          color: Color(0xFF38BDF8),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            sub.folders[i].name,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
+                      if (isExpanded) ...[
+                        if (isLoading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 10),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          )
+                        else if (sub != null &&
+                            sub.files.isEmpty &&
+                            sub.folders.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, left: 30),
+                            child: Text(
+                              l10n.t('seedr_folder_empty'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                          )
+                        else if (sub != null)
+                          Container(
+                            margin: const EdgeInsets.only(top: 10),
+                            padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0B1120),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFF1E293B)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (var i = 0; i < sub.folders.length; i++) ...[
+                                  if (i > 0)
+                                    const Divider(
+                                      height: 14,
+                                      color: Color(0xFF1E293B),
+                                    ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(6),
+                                    onTap: () {
+                                      final sf = sub.folders[i];
+                                      setState(() {
+                                        _expandedFolders.clear();
+                                        _folderStack.add((sf.id, sf.name));
+                                      });
+                                      _loadFolder(folderId: sf.id);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.subdirectory_arrow_right,
+                                            size: 16,
+                                            color: Color(0xFF38BDF8),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              sub.folders[i].name,
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Text(
-                                          ReleaseParser.formatSize(
-                                            sub.folders[i].sizeBytes,
+                                          Text(
+                                            ReleaseParser.formatSize(
+                                              sub.folders[i].sizeBytes,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: Color(0xFF94A3B8),
+                                            ),
                                           ),
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            color: Color(0xFF94A3B8),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.chevron_right,
+                                            size: 18,
+                                            color: Color(0xFF64748B),
                                           ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        const Icon(
-                                          Icons.chevron_right,
-                                          size: 18,
-                                          color: Color(0xFF64748B),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
+                                if (sub.folders.isNotEmpty &&
+                                    sub.files.isNotEmpty)
+                                  const Divider(
+                                    height: 16,
+                                    color: Color(0xFF1E293B),
+                                  ),
+                                for (var i = 0; i < sub.files.length; i++) ...[
+                                  if (i > 0)
+                                    const Divider(
+                                      height: 16,
+                                      color: Color(0xFF1E293B),
+                                    ),
+                                  _buildFileItemContent(
+                                    l10n,
+                                    sub.files[i],
+                                    compact: true,
+                                  ),
+                                ],
                               ],
-                              if (sub.folders.isNotEmpty && sub.files.isNotEmpty)
-                                const Divider(height: 16, color: Color(0xFF1E293B)),
-                              for (var i = 0; i < sub.files.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(height: 16, color: Color(0xFF1E293B)),
-                                _buildFileItemContent(
-                                  l10n,
-                                  sub.files[i],
-                                  compact: true,
-                                ),
-                              ],
-                            ],
+                            ),
                           ),
-                        ),
+                      ],
                     ],
                   ),
                 ),
