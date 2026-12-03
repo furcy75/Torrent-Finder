@@ -438,7 +438,7 @@ class _SandboxDialogState extends State<SandboxDialog> {
                               Text(_categoryIcon(f.category)),
                               const SizedBox(width: 6),
                               Expanded(
-                                child: Text(
+                                child: SelectableText(
                                   f.flaggedReason != null
                                       ? '${f.path} (${f.flaggedReason})'
                                       : f.path,

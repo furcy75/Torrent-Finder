@@ -297,7 +297,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
+                        child: SelectableText(
                           item.year != null ? '${item.titleFr} (${item.year})' : item.titleFr,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                         ),

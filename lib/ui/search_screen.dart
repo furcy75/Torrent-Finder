@@ -1760,7 +1760,7 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  SelectableText(
                     item.title,
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                   ),

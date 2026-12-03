@@ -49,9 +49,11 @@ class _SeedrScreenState extends State<SeedrScreen> {
 
   // Live account explorer state
   SeedrFolderContents? _contents;
+  Map<String, SeedrFolderContents> _subFolderContents = {};
   List<SeedrWishlistItem> _wishlist = const [];
   final List<(String id, String name)> _folderStack = [];
   bool _loadingFolder = false;
+  bool _loadingSubFolders = false;
   String? _folderError;
   Timer? _liveTransferTimer;
   int _lastHandledSignal = 0;
@@ -113,6 +115,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
       _showAddAccountForm = false;
       _authError = null;
       _contents = null;
+      _subFolderContents = {};
       _wishlist = const [];
       _folderStack.clear();
       _folderError = null;
@@ -247,6 +250,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
     if (!mounted) return;
     setState(() {
       _contents = null;
+      _subFolderContents = {};
+      _loadingSubFolders = false;
       _folderStack.clear();
       _folderError = null;
       _showAddAccountForm = false;
@@ -291,6 +296,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
         );
       }
       _syncLiveTransferTimer();
+      _loadSubFolders(active, data.folders);
     } on SeedrApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -304,6 +310,44 @@ class _SeedrScreenState extends State<SeedrScreen> {
         _folderError = '$e';
       });
     }
+  }
+
+  Future<void> _loadSubFolders(
+    SeedrSession account,
+    List<SeedrFolderEntry> folders,
+  ) async {
+    if (folders.isEmpty) {
+      if (_subFolderContents.isNotEmpty && mounted) {
+        setState(() {
+          _subFolderContents = {};
+          _loadingSubFolders = false;
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() => _loadingSubFolders = true);
+    }
+    final batch = folders.take(15).toList();
+    final fetched = await Future.wait(
+      batch.map((f) async {
+        try {
+          final sub = await _seedr.listContents(account: account, folderId: f.id);
+          return MapEntry(f.id, sub);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+    if (!mounted || _seedr.activeAccount?.id != account.id) return;
+    final next = <String, SeedrFolderContents>{};
+    for (final entry in fetched.whereType<MapEntry<String, SeedrFolderContents>>()) {
+      next[entry.key] = entry.value;
+    }
+    setState(() {
+      _subFolderContents = next;
+      _loadingSubFolders = false;
+    });
   }
 
   Future<void> _openExternalUrl(String rawUrl) async {
@@ -361,7 +405,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
     final l10n = AppL10n.of(context);
     try {
       _showSnack(l10n.t('video_preview_loading'));
-      final sub = await _seedr.listContents(folderId: folder.id);
+      final sub = _subFolderContents[folder.id] ?? await _seedr.listContents(folderId: folder.id);
       if (!mounted) return;
       final mainVideo = VideoPreviewService.pickMainVideoFile(sub.files);
       if (mainVideo == null) {
@@ -918,7 +962,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: SelectableText(
                                 t.name,
                                 style: const TextStyle(fontWeight: FontWeight.w700),
                               ),
@@ -965,7 +1009,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
                     icon: const Icon(Icons.arrow_back),
                   ),
                 Expanded(
-                  child: Text(
+                  child: SelectableText(
                     _folderStack.isEmpty
                         ? l10n.t('seedr_files_header', {'name': s.displayName})
                         : '📁 ${_folderStack.map((e) => e.$2).join(' / ')}',
@@ -988,140 +1032,310 @@ class _SeedrScreenState extends State<SeedrScreen> {
                 ),
               ),
 
-            ...c.folders.map(
-              (f) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: Icon(
-                    f.playVideo ? Icons.video_library_outlined : Icons.folder_outlined,
-                    color: const Color(0xFF38BDF8),
-                    size: 28,
-                  ),
-                  title: Text(f.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(ReleaseParser.formatSize(f.sizeBytes)),
-                  onTap: () {
-                    setState(() => _folderStack.add((f.id, f.name)));
-                    _loadFolder(folderId: f.id);
-                  },
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+            ...c.folders.map((f) {
+              final sub = _subFolderContents[f.id];
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (f.playVideo)
-                        IconButton(
-                          tooltip: l10n.t('video_preview_btn'),
-                          icon: const Icon(
-                            Icons.play_circle_outline,
-                            color: Color(0xFF22C55E),
+                      Row(
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              setState(() => _folderStack.add((f.id, f.name)));
+                              _loadFolder(folderId: f.id);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                f.playVideo
+                                    ? Icons.video_library_outlined
+                                    : Icons.folder_outlined,
+                                color: const Color(0xFF38BDF8),
+                                size: 26,
+                              ),
+                            ),
                           ),
-                          onPressed: () => _previewFolderVideo(f),
-                        ),
-                      IconButton(
-                        tooltip: l10n.t('download_zip'),
-                        icon: const Icon(Icons.folder_zip_outlined),
-                        onPressed: () => _downloadFolderZip(f),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SelectableText(
+                                  f.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                Text(
+                                  ReleaseParser.formatSize(f.sizeBytes),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (f.playVideo)
+                            IconButton(
+                              tooltip: l10n.t('video_preview_btn'),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(
+                                Icons.play_circle_outline,
+                                color: Color(0xFF22C55E),
+                              ),
+                              onPressed: () => _previewFolderVideo(f),
+                            ),
+                          IconButton(
+                            tooltip: l10n.t('download_zip'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.folder_zip_outlined),
+                            onPressed: () => _downloadFolderZip(f),
+                          ),
+                          IconButton(
+                            tooltip: l10n.t('delete_folder'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Color(0xFFEF4444),
+                            ),
+                            onPressed: () => _confirmAndDelete(
+                              type: 'folder',
+                              id: f.id,
+                              label: f.name,
+                            ),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: l10n.t('delete_folder'),
-                        icon: const Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
-                        onPressed: () => _confirmAndDelete(
-                          type: 'folder',
-                          id: f.id,
-                          label: f.name,
+                      if (sub == null && _loadingSubFolders)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: LinearProgressIndicator(minHeight: 2),
+                        )
+                      else if (sub != null &&
+                          (sub.files.isNotEmpty || sub.folders.isNotEmpty))
+                        Container(
+                          margin: const EdgeInsets.only(top: 10),
+                          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0B1120),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF1E293B)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < sub.folders.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(height: 14, color: Color(0xFF1E293B)),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: () {
+                                    final sf = sub.folders[i];
+                                    setState(() => _folderStack.add((sf.id, sf.name)));
+                                    _loadFolder(folderId: sf.id);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.subdirectory_arrow_right,
+                                          size: 16,
+                                          color: Color(0xFF38BDF8),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            sub.folders[i].name,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          ReleaseParser.formatSize(
+                                            sub.folders[i].sizeBytes,
+                                          ),
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Color(0xFF94A3B8),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Icon(
+                                          Icons.chevron_right,
+                                          size: 18,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (sub.folders.isNotEmpty && sub.files.isNotEmpty)
+                                const Divider(height: 16, color: Color(0xFF1E293B)),
+                              for (var i = 0; i < sub.files.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(height: 16, color: Color(0xFF1E293B)),
+                                _buildFileItemContent(
+                                  l10n,
+                                  sub.files[i],
+                                  compact: true,
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
+            }),
 
             ...c.files.map(
-              (f) {
-                final isVideo = VideoPreviewService.isVideoFile(
-                  f.name,
-                  playVideoFlag: f.playVideo,
-                );
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isVideo
-                                  ? Icons.movie_creation_outlined
-                                  : Icons.insert_drive_file_outlined,
-                              color: isVideo ? const Color(0xFF22C55E) : const Color(0xFF94A3B8),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(f.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                  Text(
-                                    ReleaseParser.formatSize(f.sizeBytes),
-                                    style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (isVideo)
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF16A34A),
-                                ),
-                                onPressed: () => _previewVideoFile(f),
-                                icon: const Icon(Icons.play_circle_outline, size: 17),
-                                label: Text(l10n.t('video_preview_btn')),
-                              ),
-                            FilledButton.icon(
-                              onPressed: () => _downloadFile(f, copyOnly: false),
-                              icon: const Icon(Icons.download, size: 16),
-                              label: Text(l10n.t('download_https')),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => _downloadFile(f, copyOnly: true),
-                              icon: const Icon(Icons.copy, size: 16),
-                              label: Text(l10n.t('copy_direct_link')),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => _confirmAndDelete(
-                                type: 'file',
-                                id: f.folderFileId,
-                                label: f.name,
-                              ),
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 16,
-                                color: Color(0xFFEF4444),
-                              ),
-                              label: Text(
-                                l10n.t('delete'),
-                                style: const TextStyle(color: Color(0xFFEF4444)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+              (f) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _buildFileItemContent(l10n, f),
+                ),
+              ),
             ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildFileItemContent(
+    AppL10n l10n,
+    SeedrFileEntry f, {
+    bool compact = false,
+  }) {
+    final isVideo = VideoPreviewService.isVideoFile(
+      f.name,
+      playVideoFlag: f.playVideo,
+    );
+    final btnPadding = compact
+        ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+        : null;
+    final btnMinSize = compact ? const Size(0, 32) : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              isVideo
+                  ? Icons.movie_creation_outlined
+                  : Icons.insert_drive_file_outlined,
+              size: compact ? 18 : 22,
+              color: isVideo ? const Color(0xFF22C55E) : const Color(0xFF94A3B8),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    f.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: compact ? 13 : 14,
+                    ),
+                  ),
+                  Text(
+                    ReleaseParser.formatSize(f.sizeBytes),
+                    style: TextStyle(
+                      fontSize: compact ? 11.5 : 12,
+                      color: const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: compact ? 6 : 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (isVideo)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF16A34A),
+                  padding: btnPadding,
+                  minimumSize: btnMinSize,
+                ),
+                onPressed: () => _previewVideoFile(f),
+                icon: Icon(Icons.play_circle_outline, size: compact ? 15 : 17),
+                label: Text(
+                  l10n.t('video_preview_btn'),
+                  style: compact ? const TextStyle(fontSize: 12) : null,
+                ),
+              ),
+            FilledButton.icon(
+              style: compact
+                  ? FilledButton.styleFrom(
+                      padding: btnPadding,
+                      minimumSize: btnMinSize,
+                    )
+                  : null,
+              onPressed: () => _downloadFile(f, copyOnly: false),
+              icon: Icon(Icons.download, size: compact ? 15 : 16),
+              label: Text(
+                l10n.t('download_https'),
+                style: compact ? const TextStyle(fontSize: 12) : null,
+              ),
+            ),
+            OutlinedButton.icon(
+              style: compact
+                  ? OutlinedButton.styleFrom(
+                      padding: btnPadding,
+                      minimumSize: btnMinSize,
+                    )
+                  : null,
+              onPressed: () => _downloadFile(f, copyOnly: true),
+              icon: Icon(Icons.copy, size: compact ? 15 : 16),
+              label: Text(
+                l10n.t('copy_direct_link'),
+                style: compact ? const TextStyle(fontSize: 12) : null,
+              ),
+            ),
+            TextButton.icon(
+              style: compact
+                  ? TextButton.styleFrom(
+                      padding: btnPadding,
+                      minimumSize: btnMinSize,
+                    )
+                  : null,
+              onPressed: () => _confirmAndDelete(
+                type: 'file',
+                id: f.folderFileId,
+                label: f.name,
+              ),
+              icon: Icon(
+                Icons.delete_outline,
+                size: compact ? 15 : 16,
+                color: const Color(0xFFEF4444),
+              ),
+              label: Text(
+                l10n.t('delete'),
+                style: TextStyle(
+                  color: const Color(0xFFEF4444),
+                  fontSize: compact ? 12 : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1177,10 +1391,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            SelectableText(
                               w.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                             ),
                             if (w.sizeBytes > 0)
