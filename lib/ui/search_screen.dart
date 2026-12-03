@@ -10,6 +10,7 @@ import 'package:safetorrent/services/indexers_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:safetorrent/services/seedr_service.dart';
+import 'package:safetorrent/services/thumbnail_service.dart';
 import 'package:safetorrent/ui/home_shell.dart';
 import 'package:safetorrent/ui/nfo_dialog.dart';
 import 'package:safetorrent/ui/sandbox_dialog.dart';
@@ -53,6 +54,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   final _allocineService = AllocineService();
   final _indexersService = IndexersService();
+  final _thumbnailService = ThumbnailService();
 
   MediaType _mediaType = MediaType.movie;
   bool _skippedInfoStep = false;
@@ -69,6 +71,8 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _hasSearchedTorrents = false;
   List<TorrentResult> _results = [];
   List<String> _queriedIndexers = [];
+  final Map<String, String> _resolvedThumbnails = {};
+  int _thumbGeneration = 0;
   String? _activeWatchlistId;
   int _lastHandledTrigger = 0;
 
@@ -197,6 +201,8 @@ class _SearchScreenState extends State<SearchScreen> {
       _queriedIndexers = [];
       _countsByIndexer = {};
       _indexerErrors = {};
+      _resolvedThumbnails.clear();
+      _thumbGeneration++;
       _activeWatchlistId = null;
       _searchingTorrents = false;
       _hasSearchedTorrents = false;
@@ -372,8 +378,77 @@ class _SearchScreenState extends State<SearchScreen> {
       _queriedIndexers = summary.indexersQueried;
       _countsByIndexer = summary.countsByIndexer;
       _indexerErrors = summary.errors;
+      _resolvedThumbnails.clear();
     });
     widget.onDataChanged();
+    _resolveResultThumbnails(summary.results);
+  }
+
+  /// Resolves visual cover art / posters asynchronously for torrent results that
+  /// do not already include a direct `thumbnailUrl` from their indexer.
+  Future<void> _resolveResultThumbnails(List<TorrentResult> results) async {
+    final gen = ++_thumbGeneration;
+    final selectedPoster = _selectedMedia?.posterUrl;
+    final selectedTitles = _selectedMedia?.allDistinctTitles
+            .map((t) => t.toLowerCase())
+            .toSet() ??
+        const <String>{};
+
+    // Group results by cleaned media title so we only query once per distinct work
+    final groups = <String, List<TorrentResult>>{};
+    final sampleTitleByGroup = <String, String>{};
+
+    for (final item in results) {
+      if (item.thumbnailUrl != null && item.thumbnailUrl!.isNotEmpty) continue;
+
+      final cleaned = ThumbnailService.extractCleanQuery(item.title);
+      if (cleaned.cleanTitle.length < 2) continue;
+
+      // Instant match with already-selected Movie/Series info poster (zero network!)
+      if (selectedPoster != null &&
+          selectedPoster.isNotEmpty &&
+          selectedTitles.any(
+            (t) =>
+                t == cleaned.cleanTitle.toLowerCase() ||
+                cleaned.cleanTitle.toLowerCase().contains(t) ||
+                t.contains(cleaned.cleanTitle.toLowerCase()),
+          )) {
+        _resolvedThumbnails[item.id] = selectedPoster;
+        continue;
+      }
+
+      // Instant hit from in-memory cache
+      final cached = _thumbnailService.getCached(item.title);
+      if (cached != null) {
+        _resolvedThumbnails[item.id] = cached;
+        continue;
+      }
+
+      final key = ThumbnailService.cacheKeyFor(cleaned);
+      groups.putIfAbsent(key, () => []).add(item);
+      sampleTitleByGroup.putIfAbsent(key, () => item.title);
+    }
+
+    if (mounted && _resolvedThumbnails.isNotEmpty) {
+      setState(() {});
+    }
+
+    // Fetch up to 12 distinct titles in parallel (fast & polite)
+    final entries = groups.entries.take(12).toList();
+    if (entries.isEmpty) return;
+
+    await Future.wait(
+      entries.map((entry) async {
+        final sampleTitle = sampleTitleByGroup[entry.key]!;
+        final url = await _thumbnailService.resolveForTitle(sampleTitle);
+        if (!mounted || gen != _thumbGeneration || url == null || url.isEmpty) return;
+        setState(() {
+          for (final item in entry.value) {
+            _resolvedThumbnails[item.id] = url;
+          }
+        });
+      }),
+    );
   }
 
   Future<void> _saveForLater({MovieSuggestion? overrideMedia}) async {
@@ -774,6 +849,17 @@ class _SearchScreenState extends State<SearchScreen> {
                                 ? l10n.t('rerun_torrent_search')
                                 : l10n.t('launch_torrent_search'),
                           ),
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('open_local_torrent_btn'),
+                          onPressed: () => SandboxDialog.pickAndInspectLocalTorrent(
+                            context,
+                            storage: widget.storage,
+                            onSentToSeedr: widget.onOpenSeedr,
+                            onSeedrTransferStarted: widget.onSeedrTransferStarted,
+                          ),
+                          icon: const Icon(Icons.folder_open_outlined, size: 17),
+                          label: Text(l10n.t('open_local_torrent')),
                         ),
                         if (_selectedMedia != null || _torrentQueryCtrl.text.trim().isNotEmpty)
                           OutlinedButton.icon(
@@ -1595,10 +1681,48 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  void _openThumbnailPreview(AppL10n l10n, String title, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF111C33),
+        title: Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 460),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox(
+                height: 160,
+                child: Center(
+                  child: Icon(Icons.broken_image_outlined, size: 48, color: Color(0xFF94A3B8)),
+                ),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.t('close')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildResultCard(AppL10n l10n, TorrentResult item) {
     final isBlocked = item.preScanStatus == SafetyStatus.blocked;
     final is4k = item.quality.toLowerCase().contains('4k') || item.quality.contains('2160p');
     final formattedDate = ReleaseParser.formatPublishedDate(item.publishedAt);
+    final thumbUrl = item.thumbnailUrl ?? _resolvedThumbnails[item.id];
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1610,115 +1734,139 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              item.title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _pill(
-                  item.quality,
-                  is4k ? const Color(0xFF4C1D95) : const Color(0xFF0C4A6E),
-                  is4k ? const Color(0xFFD8B4FE) : const Color(0xFF7DD3FC),
-                ),
-                // Display crisp vector country flags whenever languages are detected
-                ...item.detectedLanguages.map(
-                  (l) => _flagPill(
-                    l,
-                    _labelForLangCode(l),
-                    const Color(0xFF14532D),
-                    const Color(0xFF86EFAC),
+            if (thumbUrl != null && thumbUrl.isNotEmpty) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _openThumbnailPreview(l10n, item.title, thumbUrl),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    thumbUrl,
+                    width: 58,
+                    height: 86,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                   ),
-                ),
-                _pill(item.indexer, const Color(0xFF1E293B), const Color(0xFF94A3B8)),
-                if (isBlocked)
-                  _pill(
-                    l10n.t('suspicious_badge'),
-                    const Color(0xFF7F1D1D),
-                    const Color(0xFFFCA5A5),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                Text(
-                  l10n.t('size_label', {'size': item.sizeHuman}),
-                  style: const TextStyle(fontSize: 13),
-                ),
-                Text(
-                  l10n.t('seeders_label', {'n': '${item.seeders}'}),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF22C55E),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  l10n.t('leechers_label', {'n': '${item.leechers}'}),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFFF59E0B),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (formattedDate != null)
-                  Text(
-                    '📅 $formattedDate',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ),
-              ],
-            ),
-            if (item.preScanWarnings.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                item.preScanWarnings.join(' • '),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isBlocked ? const Color(0xFFFCA5A5) : const Color(0xFFFCD34D),
                 ),
               ),
+              const SizedBox(width: 12),
             ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (item.torrentUrl != null || item.infoHash != null)
-                  FilledButton.icon(
-                    onPressed: isBlocked ? null : () => _openSandbox(item),
-                    icon: const Icon(Icons.verified_user_outlined, size: 18),
-                    label: Text(l10n.t('sandbox_btn')),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                   ),
-                if (item.magnetUrl != null)
-                  OutlinedButton.icon(
-                    onPressed: isBlocked ? null : () => _sendToSeedr(item),
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                    label: Text(l10n.t('send_to_seedr')),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _pill(
+                        item.quality,
+                        is4k ? const Color(0xFF4C1D95) : const Color(0xFF0C4A6E),
+                        is4k ? const Color(0xFFD8B4FE) : const Color(0xFF7DD3FC),
+                      ),
+                      // Display crisp vector country flags whenever languages are detected
+                      ...item.detectedLanguages.map(
+                        (l) => _flagPill(
+                          l,
+                          _labelForLangCode(l),
+                          const Color(0xFF14532D),
+                          const Color(0xFF86EFAC),
+                        ),
+                      ),
+                      _pill(item.indexer, const Color(0xFF1E293B), const Color(0xFF94A3B8)),
+                      if (isBlocked)
+                        _pill(
+                          l10n.t('suspicious_badge'),
+                          const Color(0xFF7F1D1D),
+                          const Color(0xFFFCA5A5),
+                        ),
+                    ],
                   ),
-                OutlinedButton.icon(
-                  onPressed: () => _openNfo(item),
-                  icon: const Icon(Icons.description_outlined, size: 18),
-                  label: Text(l10n.t('nfo_btn')),
-                ),
-                if (item.magnetUrl != null)
-                  OutlinedButton.icon(
-                    onPressed: () => _copyMagnet(item.magnetUrl!),
-                    icon: const Icon(Icons.link, size: 18),
-                    label: Text(l10n.t('copy_magnet')),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        l10n.t('size_label', {'size': item.sizeHuman}),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(
+                        l10n.t('seeders_label', {'n': '${item.seeders}'}),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF22C55E),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        l10n.t('leechers_label', {'n': '${item.leechers}'}),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFFF59E0B),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (formattedDate != null)
+                        Text(
+                          '📅 $formattedDate',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  if (item.preScanWarnings.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      item.preScanWarnings.join(' • '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isBlocked ? const Color(0xFFFCA5A5) : const Color(0xFFFCD34D),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (item.torrentUrl != null || item.infoHash != null)
+                        FilledButton.icon(
+                          onPressed: isBlocked ? null : () => _openSandbox(item),
+                          icon: const Icon(Icons.verified_user_outlined, size: 18),
+                          label: Text(l10n.t('sandbox_btn')),
+                        ),
+                      if (item.magnetUrl != null)
+                        OutlinedButton.icon(
+                          onPressed: isBlocked ? null : () => _sendToSeedr(item),
+                          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                          label: Text(l10n.t('send_to_seedr')),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => _openNfo(item),
+                        icon: const Icon(Icons.description_outlined, size: 18),
+                        label: Text(l10n.t('nfo_btn')),
+                      ),
+                      if (item.magnetUrl != null)
+                        OutlinedButton.icon(
+                          onPressed: () => _copyMagnet(item.magnetUrl!),
+                          icon: const Icon(Icons.link, size: 18),
+                          label: Text(l10n.t('copy_magnet')),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),

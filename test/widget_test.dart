@@ -114,6 +114,7 @@ void main() {
       expect(l10n.t('chip_other'), isNot(equals('chip_other')));
       expect(l10n.t('last_searched_at'), isNot(equals('last_searched_at')));
       expect(l10n.t('never_searched'), isNot(equals('never_searched')));
+      expect(l10n.t('open_local_torrent'), isNot(equals('open_local_torrent')));
     }
   });
 

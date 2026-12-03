@@ -6,6 +6,7 @@ import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/seedr_service.dart';
+import 'package:safetorrent/ui/sandbox_dialog.dart';
 import 'package:safetorrent/ui/search_screen.dart';
 import 'package:safetorrent/ui/seedr_screen.dart';
 import 'package:safetorrent/ui/settings_dialog.dart';
@@ -27,12 +28,14 @@ class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     required this.storage,
+    this.initialTorrentPath,
     this.onLanguageChanged,
   });
 
   static const String sponsorUrl = 'https://github.com/sponsors/furcy75';
 
   final LocalStorageService storage;
+  final String? initialTorrentPath;
   final ValueChanged<String>? onLanguageChanged;
 
   @override
@@ -42,6 +45,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   bool _ready = false;
+  bool _handledInitialTorrent = false;
   PendingSearchRequest? _pendingSearch;
   int _searchTriggerId = 0;
   int _seedrRefreshSignal = 0;
@@ -61,6 +65,8 @@ class _HomeShellState extends State<HomeShell> {
     _ready = widget.storage.isLoaded;
     if (!_ready) {
       _initStorage();
+    } else {
+      _maybeOpenInitialTorrent();
     }
   }
 
@@ -75,7 +81,24 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted) {
       widget.onLanguageChanged?.call(widget.storage.settings.appLanguage);
       setState(() => _ready = true);
+      _maybeOpenInitialTorrent();
     }
+  }
+
+  void _maybeOpenInitialTorrent() {
+    final path = widget.initialTorrentPath;
+    if (_handledInitialTorrent || path == null || path.isEmpty) return;
+    _handledInitialTorrent = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      SandboxDialog.inspectLocalFilePath(
+        context,
+        filePath: path,
+        storage: widget.storage,
+        onSentToSeedr: () => _openSeedrTab(refresh: true),
+        onSeedrTransferStarted: _onSeedrTransferStarted,
+      );
+    });
   }
 
   Future<void> _selectLanguage(String code) async {

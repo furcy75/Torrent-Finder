@@ -63,6 +63,7 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
   - **Source & Codec**: `HDTV`, `DVDRip`, `WEBRip`, `HDRip`, `H.264 / x264`, `x265`, `AV1`
   - **Version / Lang**: `MULTI`, `FRENCH`, `VO`, `ENGLISH`
   - **Quality**: `🚫 Exclude CAM/TS` *(enabled by default)*
+- **Result Cover Thumbnails & Local `.torrent` Support**: displays clickable posters/cover thumbnails on search results so you can visually verify the right title, and lets you open local `.torrent` files directly from your PC/phone (or via *Open with Torrent Seeder*) through the Anti-Malware Sandbox before sending to Seedr.
 - **Language Flags in Results**: whenever languages (`FR`, `EN`, `ES`, `DE`, `NL`, `IT`, `MULTI`...) are present in torrent metadata, crisp vector country flags are displayed directly on each result card.
 - **Plain-text NFO / Details Viewer**: displays NFO/MediaInfo safely in monospace text with zero HTML/JS execution.
 

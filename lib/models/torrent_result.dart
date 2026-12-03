@@ -70,6 +70,7 @@ class TorrentResult {
     this.infoHash,
     this.torrentUrl,
     this.magnetUrl,
+    this.thumbnailUrl,
     this.preScanStatus = SafetyStatus.unverified,
     this.preScanWarnings = const [],
     this.publishedAt,
@@ -91,6 +92,7 @@ class TorrentResult {
   final String? infoHash;
   final String? torrentUrl;
   final String? magnetUrl;
+  final String? thumbnailUrl;
   final SafetyStatus preScanStatus;
   final List<String> preScanWarnings;
   final String? publishedAt;
@@ -99,6 +101,7 @@ class TorrentResult {
     String? torrentUrl,
     String? nfoText,
     String? sourceId,
+    String? thumbnailUrl,
     String? publishedAt,
   }) {
     return TorrentResult(
@@ -118,6 +121,7 @@ class TorrentResult {
       infoHash: infoHash,
       torrentUrl: torrentUrl ?? this.torrentUrl,
       magnetUrl: magnetUrl,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       preScanStatus: preScanStatus,
       preScanWarnings: preScanWarnings,
       publishedAt: publishedAt ?? this.publishedAt,

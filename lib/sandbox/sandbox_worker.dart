@@ -49,6 +49,45 @@ class SandboxWorker {
     );
   }
 
+  /// Inspects and sanitizes a local `.torrent` file (from PC/mobile storage)
+  /// inside an isolated Dart Isolate, enforcing the same 2 MiB ceiling and
+  /// anti-malware rules as remote `.torrent` downloads.
+  static Future<SandboxExecutionResult> inspectLocalBytes(
+    Uint8List rawBytes, {
+    bool strictVideoOnly = true,
+    bool blockArchives = true,
+  }) {
+    final platformLabel = Platform.isAndroid
+        ? 'Android OS Sandbox + Dart Isolate (Local)'
+        : Platform.isWindows
+            ? 'Windows + Dart Isolate (Local)'
+            : 'Linux + Dart Isolate (Local)';
+
+    if (rawBytes.length > Bencode.maxPayloadBytes) {
+      return Future.value(
+        SandboxExecutionResult(
+          report: SafetyReport(
+            status: SafetyStatus.blocked,
+            safeToDownload: false,
+            blockedReasons: const [
+              'Fichier trop volumineux (> 2 Mo) pour un .torrent — bloqué.',
+            ],
+            sandboxMode: platformLabel,
+          ),
+        ),
+      );
+    }
+
+    return Isolate.run(
+      () => TorrentSanitizer.inspectAndSanitize(
+        rawBytes,
+        strictVideoOnly: strictVideoOnly,
+        blockArchives: blockArchives,
+        sandboxMode: platformLabel,
+      ),
+    );
+  }
+
   /// Validate a URL against SSRF (scheme + private/loopback/link-local IP blocking).
   static Future<(bool, String)> isUrlSafeToFetch(
     String rawUrl, {

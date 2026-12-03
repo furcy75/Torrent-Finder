@@ -875,6 +875,7 @@ class CustomSiteService {
     }
 
     final publishedAt = _guessDateFromRow(row);
+    final thumbnailUrl = _guessImageFromRow(pageUri, row);
 
     return _buildResult(
       siteName: config.name,
@@ -885,6 +886,7 @@ class CustomSiteService {
       infoHash: infoHash,
       torrentUrl: torrentUrl,
       magnetUrl: magnet,
+      thumbnailUrl: thumbnailUrl,
       publishedAt: publishedAt,
     );
   }
@@ -1127,6 +1129,14 @@ class CustomSiteService {
                 raw['pubDate'] ??
                 raw['publishedAt'])
             ?.toString();
+        final rawImg = (raw['poster'] ??
+                raw['image'] ??
+                raw['thumbnail'] ??
+                raw['cover'] ??
+                raw['medium_cover_image'])
+            ?.toString()
+            .trim();
+        final thumbnailUrl = (rawImg != null && rawImg.startsWith('http')) ? rawImg : null;
 
         out.add(
           _buildResult(
@@ -1138,6 +1148,7 @@ class CustomSiteService {
             infoHash: validHash,
             torrentUrl: torrentUrl,
             magnetUrl: magnet,
+            thumbnailUrl: thumbnailUrl,
             publishedAt: publishedAt,
           ),
         );
@@ -1157,6 +1168,7 @@ class CustomSiteService {
     String? infoHash,
     String? torrentUrl,
     String? magnetUrl,
+    String? thumbnailUrl,
     String? publishedAt,
   }) {
     final (quality, tags) = ReleaseParser.parseQuality(title);
@@ -1179,6 +1191,7 @@ class CustomSiteService {
       infoHash: infoHash,
       torrentUrl: torrentUrl,
       magnetUrl: magnetUrl,
+      thumbnailUrl: thumbnailUrl,
       preScanStatus: preStatus,
       preScanWarnings: preWarn,
       publishedAt: publishedAt,
@@ -1266,6 +1279,29 @@ class CustomSiteService {
           .hasMatch(txt)) {
         if (ReleaseParser.parsePublishedDate(txt) != null) return txt;
       }
+    }
+    return null;
+  }
+
+  static String? _guessImageFromRow(Uri pageUri, dom.Element row) {
+    for (final img in row.querySelectorAll('img')) {
+      final raw = (img.attributes['data-src'] ??
+              img.attributes['data-original'] ??
+              img.attributes['src'] ??
+              '')
+          .trim();
+      if (raw.isEmpty || raw.startsWith('data:')) continue;
+      final low = raw.toLowerCase();
+      if (low.contains('icon') ||
+          low.contains('logo') ||
+          low.contains('flag') ||
+          low.contains('avatar') ||
+          low.contains('magnet') ||
+          low.endsWith('.svg')) {
+        continue;
+      }
+      final resolved = _resolveUrl(pageUri, raw);
+      if (resolved != null) return resolved;
     }
     return null;
   }

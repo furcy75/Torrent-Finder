@@ -8,6 +8,7 @@ import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:safetorrent/services/seedr_service.dart';
+import 'package:safetorrent/ui/sandbox_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SeedrScreen extends StatefulWidget {
@@ -738,6 +739,16 @@ class _SeedrScreenState extends State<SeedrScreen> {
                         onPressed: _promptAddManualMagnet,
                         icon: const Icon(Icons.add_link, size: 17),
                         label: Text(l10n.t('add_magnet')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => SandboxDialog.pickAndInspectLocalTorrent(
+                          context,
+                          storage: widget.storage,
+                          onSentToSeedr: () => _loadFolder(folderId: _currentFolderId),
+                          onSeedrTransferStarted: widget.onTransferStarted,
+                        ),
+                        icon: const Icon(Icons.folder_open_outlined, size: 17),
+                        label: Text(l10n.t('open_local_torrent')),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => _openExternalUrl('https://www.seedr.cc/files'),

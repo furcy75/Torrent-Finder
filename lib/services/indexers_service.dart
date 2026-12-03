@@ -177,10 +177,15 @@ class IndexersService {
             torrentUrl: item.torrentUrl ?? existing.torrentUrl,
             nfoText: item.nfoText ?? existing.nfoText,
             sourceId: item.sourceId ?? existing.sourceId,
+            thumbnailUrl: item.thumbnailUrl ?? existing.thumbnailUrl,
             publishedAt: item.publishedAt ?? existing.publishedAt,
           );
-        } else if (existing.publishedAt == null && item.publishedAt != null) {
-          deduped[key] = existing.copyWith(publishedAt: item.publishedAt);
+        } else if ((existing.publishedAt == null && item.publishedAt != null) ||
+            (existing.thumbnailUrl == null && item.thumbnailUrl != null)) {
+          deduped[key] = existing.copyWith(
+            thumbnailUrl: existing.thumbnailUrl ?? item.thumbnailUrl,
+            publishedAt: existing.publishedAt ?? item.publishedAt,
+          );
         }
       }
     }
@@ -451,6 +456,8 @@ class IndexersService {
       for (final movie in movies) {
         final movieId = movie['id']?.toString();
         final movieTitle = (movie['title_long'] ?? movie['title'] ?? q).toString();
+        final coverUrl =
+            (movie['medium_cover_image'] ?? movie['small_cover_image'])?.toString().trim();
         final mLang = (movie['language'] ?? 'en').toString().toLowerCase();
         final defaultLang = mLang.length >= 2 ? mLang.substring(0, 2).toUpperCase() : 'EN';
 
@@ -505,6 +512,7 @@ class IndexersService {
               infoHash: hash,
               torrentUrl: t['url']?.toString(),
               magnetUrl: buildMagnet(hash, fullTitle),
+              thumbnailUrl: (coverUrl != null && coverUrl.startsWith('http')) ? coverUrl : null,
               preScanStatus: preStatus,
               preScanWarnings: preWarn,
               publishedAt: t['date_uploaded']?.toString(),
@@ -778,6 +786,10 @@ class IndexersService {
         final show = (item['show'] ?? entry.key).toString().trim();
         final ep = (item['episode'] ?? '').toString().trim();
         final releaseDate = item['release_date']?.toString();
+        final rawImg = item['image_url']?.toString().trim();
+        final thumbUrl = (rawImg != null && rawImg.isNotEmpty)
+            ? (rawImg.startsWith('http') ? rawImg : 'https://subsplease.org$rawImg')
+            : null;
         final downloads = (item['downloads'] as List? ?? []).whereType<Map<String, dynamic>>();
 
         for (final dl in downloads) {
@@ -811,6 +823,7 @@ class IndexersService {
               magnetUrl: (magnet != null && magnet.startsWith('magnet:'))
                   ? magnet
                   : (hash != null ? buildMagnet(hash, title) : null),
+              thumbnailUrl: thumbUrl,
               preScanStatus: preStatus,
               preScanWarnings: preWarn,
               publishedAt: releaseDate,
@@ -1058,6 +1071,7 @@ class IndexersService {
           indexer: 'Internet Archive',
           sourceId: id,
           torrentUrl: 'https://archive.org/download/$id/${id}_archive.torrent',
+          thumbnailUrl: 'https://archive.org/services/img/$id',
           preScanStatus: preStatus,
           preScanWarnings: preWarn,
           publishedAt: (publicDate != null && publicDate.isNotEmpty) ? publicDate : docYear,

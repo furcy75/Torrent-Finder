@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/safety_report.dart';
 import 'package:safetorrent/models/torrent_result.dart';
+import 'package:safetorrent/sandbox/bencode.dart';
 import 'package:safetorrent/sandbox/sandbox_worker.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
@@ -19,6 +21,7 @@ class SandboxDialog extends StatefulWidget {
     super.key,
     required this.torrent,
     required this.settings,
+    this.localTorrentBytes,
     this.storage,
     this.onSentToSeedr,
     this.onSeedrTransferStarted,
@@ -26,9 +29,150 @@ class SandboxDialog extends StatefulWidget {
 
   final TorrentResult torrent;
   final AppSettings settings;
+  final Uint8List? localTorrentBytes;
   final LocalStorageService? storage;
   final VoidCallback? onSentToSeedr;
   final ValueChanged<String>? onSeedrTransferStarted;
+
+  /// Opens the native OS file picker (Windows / Linux / Android) to select a
+  /// local `.torrent` file, scans it in the Sandbox, and lets the user send it
+  /// to Seedr or export a sanitized copy.
+  static Future<void> pickAndInspectLocalTorrent(
+    BuildContext context, {
+    required LocalStorageService storage,
+    VoidCallback? onSentToSeedr,
+    ValueChanged<String>? onSeedrTransferStarted,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppL10n.of(context);
+    try {
+      const typeGroup = XTypeGroup(
+        label: 'BitTorrent (.torrent)',
+        extensions: <String>['torrent'],
+      );
+      final file = await openFile(acceptedTypeGroups: const <XTypeGroup>[typeGroup]);
+      if (file == null || !context.mounted) return;
+
+      final length = await file.length();
+      if (length > Bencode.maxPayloadBytes) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 2),
+              content: Text(l10n.t('local_torrent_too_large')),
+            ),
+          );
+        return;
+      }
+
+      final bytes = await file.readAsBytes();
+      if (!context.mounted) return;
+      await _openLocalBytesDialog(
+        context,
+        fileName: file.name,
+        bytes: bytes,
+        storage: storage,
+        onSentToSeedr: onSentToSeedr,
+        onSeedrTransferStarted: onSeedrTransferStarted,
+      );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(l10n.t('local_torrent_read_error', {'err': '$e'})),
+          ),
+        );
+    }
+  }
+
+  /// Opens Sandbox inspection directly from a local `.torrent` file path
+  /// (e.g. passed via Windows/Linux "Open with Torrent Seeder").
+  static Future<void> inspectLocalFilePath(
+    BuildContext context, {
+    required String filePath,
+    required LocalStorageService storage,
+    VoidCallback? onSentToSeedr,
+    ValueChanged<String>? onSeedrTransferStarted,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppL10n.of(context);
+    try {
+      final f = File(filePath);
+      if (!f.existsSync()) return;
+      final length = await f.length();
+      if (length > Bencode.maxPayloadBytes) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 2),
+              content: Text(l10n.t('local_torrent_too_large')),
+            ),
+          );
+        return;
+      }
+      final bytes = await f.readAsBytes();
+      if (!context.mounted) return;
+      final fileName = filePath.split(RegExp(r'[/\\]')).last;
+      await _openLocalBytesDialog(
+        context,
+        fileName: fileName,
+        bytes: bytes,
+        storage: storage,
+        onSentToSeedr: onSentToSeedr,
+        onSeedrTransferStarted: onSeedrTransferStarted,
+      );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(l10n.t('local_torrent_read_error', {'err': '$e'})),
+          ),
+        );
+    }
+  }
+
+  static Future<void> _openLocalBytesDialog(
+    BuildContext context, {
+    required String fileName,
+    required Uint8List bytes,
+    required LocalStorageService storage,
+    VoidCallback? onSentToSeedr,
+    ValueChanged<String>? onSeedrTransferStarted,
+  }) async {
+    final l10n = AppL10n.of(context);
+    final cleanTitle = fileName.replaceFirst(RegExp(r'\.torrent$', caseSensitive: false), '');
+    final (quality, tags) = ReleaseParser.parseQuality(cleanTitle);
+    final synthetic = TorrentResult(
+      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      title: cleanTitle.isNotEmpty ? cleanTitle : fileName,
+      quality: quality,
+      qualityTags: tags,
+      sizeBytes: 0,
+      sizeHuman: '—',
+      seeders: 0,
+      leechers: 0,
+      detectedLanguages: ReleaseParser.detectLanguages(cleanTitle),
+      languageMatch: true,
+      indexer: l10n.t('local_torrent_source'),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SandboxDialog(
+        torrent: synthetic,
+        settings: storage.settings,
+        localTorrentBytes: bytes,
+        storage: storage,
+        onSentToSeedr: onSentToSeedr,
+        onSeedrTransferStarted: onSeedrTransferStarted,
+      ),
+    );
+  }
 
   @override
   State<SandboxDialog> createState() => _SandboxDialogState();
@@ -47,6 +191,18 @@ class _SandboxDialogState extends State<SandboxDialog> {
   }
 
   Future<void> _runSandbox() async {
+    if (widget.localTorrentBytes != null) {
+      final res = await SandboxWorker.inspectLocalBytes(
+        widget.localTorrentBytes!,
+        strictVideoOnly: widget.settings.strictVideoOnly,
+        blockArchives: widget.settings.blockArchives,
+      );
+      if (mounted) {
+        setState(() => _result = res);
+      }
+      return;
+    }
+
     final allowedLocal = <String>{};
     for (final tz in widget.settings.torznabIndexers.where((e) => e.enabled)) {
       final host = Uri.tryParse(tz.baseUrl)?.host.toLowerCase();

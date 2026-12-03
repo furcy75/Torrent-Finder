@@ -1,13 +1,17 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
+import 'package:safetorrent/sandbox/bencode.dart';
+import 'package:safetorrent/sandbox/sandbox_worker.dart';
 import 'package:safetorrent/services/custom_site_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
+import 'package:safetorrent/services/thumbnail_service.dart';
 
 void main() {
   final service = CustomSiteService();
@@ -733,6 +737,91 @@ void main() {
       expect(reloaded.watchlist.first.mediaType, equals(MediaType.other));
       expect(reloaded.watchlist.first.lastCheckedAt, equals(checkedAt));
       expect(reloaded.watchlist.first.lastResultCount, equals(14));
+    });
+  });
+
+  group('ThumbnailService & local .torrent Sandbox inspection', () {
+    test('extractCleanQuery cleans movies, series, anime & music torrent titles', () {
+      final dune = ThumbnailService.extractCleanQuery(
+        'Dune.Part.Two.2024.1080p.WEBRip.AV1.MULTI.TRUEFRENCH',
+      );
+      expect(dune.cleanTitle, equals('Dune Part Two'));
+      expect(dune.year, equals(2024));
+      expect(dune.isSeries, isFalse);
+
+      final sev = ThumbnailService.extractCleanQuery(
+        'Severance.S02E01.FRENCH.720p.HDTV.x264-GROUP',
+      );
+      expect(sev.cleanTitle, equals('Severance'));
+      expect(sev.isSeries, isTrue);
+
+      final anime = ThumbnailService.extractCleanQuery(
+        '[SubsPlease] Solo Leveling - 12 (1080p) [ABCDEF12].mkv',
+      );
+      expect(anime.cleanTitle, equals('Solo Leveling'));
+    });
+
+    test('pickBestImdbImage picks the matching release year poster', () {
+      final payload = <String, dynamic>{
+        'd': [
+          {
+            'l': 'Dune',
+            'y': 1984,
+            'qid': 'movie',
+            'i': {'imageUrl': 'https://m.media-amazon.com/images/M/dune1984._V1_.jpg'},
+          },
+          {
+            'l': 'Dune',
+            'y': 2021,
+            'qid': 'movie',
+            'i': {'imageUrl': 'https://m.media-amazon.com/images/M/dune2021._V1_.jpg'},
+          },
+        ],
+      };
+
+      expect(
+        ThumbnailService.pickBestImdbImage(payload, cleanTitle: 'Dune', year: 2021),
+        equals('https://m.media-amazon.com/images/M/dune2021._V1_UX300_.jpg'),
+      );
+      expect(
+        ThumbnailService.pickBestImdbImage(payload, cleanTitle: 'Dune', year: 1984),
+        equals('https://m.media-amazon.com/images/M/dune1984._V1_UX300_.jpg'),
+      );
+    });
+
+    test('SandboxWorker.inspectLocalBytes accepts safe video .torrent and blocks .exe & >2MB',
+        () async {
+      final safeTorrent = Bencode.encode({
+        'announce': 'udp://tracker.example:1337/announce',
+        'info': {
+          'name': 'Big.Buck.Bunny.1080p.mkv',
+          'piece length': 262144,
+          'pieces': Uint8List(20),
+          'length': 1024 * 1024 * 500,
+        },
+      });
+      final safeRes = await SandboxWorker.inspectLocalBytes(safeTorrent);
+      expect(safeRes.report.status, equals(SafetyStatus.safe));
+      expect(safeRes.report.safeToDownload, isTrue);
+      expect(safeRes.sanitizedBytes, isNotNull);
+
+      final malwareTorrent = Bencode.encode({
+        'announce': 'udp://tracker.example:1337/announce',
+        'info': {
+          'name': 'Movie.2025.mkv.exe',
+          'piece length': 262144,
+          'pieces': Uint8List(20),
+          'length': 1024 * 500,
+        },
+      });
+      final blockedRes = await SandboxWorker.inspectLocalBytes(malwareTorrent);
+      expect(blockedRes.report.status, equals(SafetyStatus.blocked));
+      expect(blockedRes.report.safeToDownload, isFalse);
+
+      final oversized = Uint8List(Bencode.maxPayloadBytes + 10);
+      final tooBigRes = await SandboxWorker.inspectLocalBytes(oversized);
+      expect(tooBigRes.report.status, equals(SafetyStatus.blocked));
+      expect(tooBigRes.report.safeToDownload, isFalse);
     });
   });
 }

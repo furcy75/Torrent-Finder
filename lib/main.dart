@@ -3,15 +3,24 @@ import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/ui/home_shell.dart';
 
-void main() {
+void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const TorrentSeederApp());
+  String? initialTorrentPath;
+  for (final arg in args) {
+    final clean = arg.trim();
+    if (clean.toLowerCase().endsWith('.torrent')) {
+      initialTorrentPath = clean;
+      break;
+    }
+  }
+  runApp(TorrentSeederApp(initialTorrentPath: initialTorrentPath));
 }
 
 class TorrentSeederApp extends StatefulWidget {
-  const TorrentSeederApp({super.key, this.storage});
+  const TorrentSeederApp({super.key, this.storage, this.initialTorrentPath});
 
   final LocalStorageService? storage;
+  final String? initialTorrentPath;
 
   @override
   State<TorrentSeederApp> createState() => _TorrentSeederAppState();
@@ -72,6 +81,7 @@ class _TorrentSeederAppState extends State<TorrentSeederApp> {
         ),
         home: HomeShell(
           storage: _storage,
+          initialTorrentPath: widget.initialTorrentPath,
           onLanguageChanged: _handleLanguageChanged,
         ),
       ),
