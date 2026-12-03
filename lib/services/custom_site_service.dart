@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:html/parser.dart' as html_parser;
 import 'package:safetorrent/models/app_settings.dart';
@@ -708,7 +709,7 @@ class CustomSiteService {
       for (var hop = 0; hop <= _maxRedirects; hop++) {
         final (ok, reason) = await SandboxWorker.isUrlSafeToFetch(current.toString());
         if (!ok) {
-          throw Exception(reason ?? 'Blocked URL');
+          throw Exception(reason.isNotEmpty ? reason : 'Blocked URL');
         }
         final req = await client.getUrl(current).timeout(remaining());
         req.followRedirects = false;
