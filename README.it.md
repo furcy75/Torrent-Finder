@@ -12,6 +12,7 @@
 
 [![Build & Release](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml/badge.svg)](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/furcy75/Torrent-Finder?color=22c55e&label=Versione)](https://github.com/furcy75/Torrent-Finder/releases/latest)
+[![Download](https://img.shields.io/github/downloads/furcy75/Torrent-Finder/total?color=6366f1&label=Download)](https://github.com/furcy75/Torrent-Finder/releases)
 [![Platforms](https://img.shields.io/badge/Piattaforme-Android%20%7C%20Windows%20%7C%20Linux-38bdf8)](#download)
 [![GitHub Sponsors](https://img.shields.io/badge/Sostieni-GitHub%20Sponsors-db2777?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
 [![License: MIT](https://img.shields.io/badge/Licenza-MIT-94a3b8.svg)](LICENSE)
