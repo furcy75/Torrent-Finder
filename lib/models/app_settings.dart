@@ -174,8 +174,8 @@ class AppSettings {
     this.appLanguage = '',
     this.defaultSortMode = 'seeders',
     this.savedFilters = const SavedSearchFilters(),
-    this.strictVideoOnly = true,
-    this.blockArchives = true,
+    this.strictVideoOnly = false,
+    this.blockArchives = false,
     this.enableYts = true,
     this.enableApibay = true,
     this.enableKnaben = true,
@@ -283,8 +283,8 @@ class AppSettings {
         savedFilters: json['savedFilters'] is Map<String, dynamic>
             ? SavedSearchFilters.fromJson(json['savedFilters'] as Map<String, dynamic>)
             : const SavedSearchFilters(),
-        strictVideoOnly: json['strictVideoOnly'] as bool? ?? true,
-        blockArchives: json['blockArchives'] as bool? ?? true,
+        strictVideoOnly: json['strictVideoOnly'] as bool? ?? false,
+        blockArchives: json['blockArchives'] as bool? ?? false,
         enableYts: json['enableYts'] as bool? ?? true,
         enableApibay: json['enableApibay'] as bool? ?? true,
         enableKnaben: json['enableKnaben'] as bool? ?? true,

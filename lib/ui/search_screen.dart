@@ -1801,22 +1801,24 @@ class _SearchScreenState extends State<SearchScreen> {
                         l10n.t('size_label', {'size': item.sizeHuman}),
                         style: const TextStyle(fontSize: 13),
                       ),
-                      Text(
-                        l10n.t('seeders_label', {'n': '${item.seeders}'}),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF22C55E),
-                          fontWeight: FontWeight.w700,
+                      if (item.seeders > 0)
+                        Text(
+                          l10n.t('seeders_label', {'n': '${item.seeders}'}),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF22C55E),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      Text(
-                        l10n.t('leechers_label', {'n': '${item.leechers}'}),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFFF59E0B),
-                          fontWeight: FontWeight.w700,
+                      if (item.leechers > 0)
+                        Text(
+                          l10n.t('leechers_label', {'n': '${item.leechers}'}),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFFF59E0B),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
                       if (formattedDate != null)
                         Text(
                           '📅 $formattedDate',

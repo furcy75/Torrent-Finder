@@ -194,8 +194,8 @@ class _SandboxDialogState extends State<SandboxDialog> {
     if (widget.localTorrentBytes != null) {
       final res = await SandboxWorker.inspectLocalBytes(
         widget.localTorrentBytes!,
-        strictVideoOnly: widget.settings.strictVideoOnly,
-        blockArchives: widget.settings.blockArchives,
+        strictVideoOnly: false,
+        blockArchives: false,
       );
       if (mounted) {
         setState(() => _result = res);
@@ -206,8 +206,8 @@ class _SandboxDialogState extends State<SandboxDialog> {
     final res = await SandboxWorker.fetchAndSanitize(
       torrentUrl: widget.torrent.torrentUrl,
       infoHash: widget.torrent.infoHash,
-      strictVideoOnly: widget.settings.strictVideoOnly,
-      blockArchives: widget.settings.blockArchives,
+      strictVideoOnly: false,
+      blockArchives: false,
     );
     if (mounted) {
       setState(() => _result = res);

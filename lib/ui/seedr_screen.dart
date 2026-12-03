@@ -941,7 +941,8 @@ class _SeedrScreenState extends State<SeedrScreen> {
                         const SizedBox(height: 6),
                         Text(
                           '${t.progress.toStringAsFixed(1)}% • ${ReleaseParser.formatSize(t.sizeBytes)} • '
-                          '${ReleaseParser.formatSize(t.downloadRate)}/s • ▲ ${t.seeders}',
+                          '${ReleaseParser.formatSize(t.downloadRate)}/s'
+                          '${t.seeders > 0 ? ' • ▲ ${t.seeders}' : ''}',
                           style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
                       ],

@@ -334,6 +334,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
       );
   }
 
+  Widget _sourceChip({
+    required String label,
+    required String tooltip,
+    required bool selected,
+    required ValueChanged<bool> onSelected,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: FilterChip(
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+        selected: selected,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        selectedColor: const Color(0xFF14532D),
+        checkmarkColor: const Color(0xFF86EFAC),
+        onSelected: onSelected,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
@@ -349,28 +369,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 1. Sandbox rules
-              Text(
-                l10n.t('settings_sandbox_section'),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.strictVideoOnly,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(strictVideoOnly: v)),
-                title: Text(l10n.t('settings_strict_video')),
-                subtitle: Text(l10n.t('settings_strict_video_sub')),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.blockArchives,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(blockArchives: v)),
-                title: Text(l10n.t('settings_block_archives')),
-                subtitle: Text(l10n.t('settings_block_archives_sub')),
-              ),
-              const Divider(),
-
-              // 1b. Default Sort & Saved Search Filters
+              // 1. Default Sort & Saved Search Filters
               Text(
                 l10n.t('settings_prefs_section'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -459,6 +458,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ...seedrAccounts.map(
                   (acc) => ListTile(
                     dense: true,
+                    visualDensity: VisualDensity.compact,
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.cloud_done_outlined, color: Color(0xFF22C55E)),
                     title: Text(acc.displayName),
@@ -482,77 +482,90 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
               const Divider(),
 
-              // 3. 11 Built-in Full-Catalog Sources
+              // 3. 11 Built-in Full-Catalog Sources (compact chip grid)
               Text(
                 l10n.t('settings_sources_section'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableKnaben,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableKnaben: v)),
-                title: const Text('Knaben (Full catalog: 1337x, TPB, TGx, RuTracker, Nyaa...)'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _sourceChip(
+                    label: 'Knaben',
+                    tooltip: '1337x, TPB, TGx, RuTracker, Nyaa...',
+                    selected: _draft.enableKnaben,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableKnaben: v)),
+                  ),
+                  _sourceChip(
+                    label: 'APIBay',
+                    tooltip: 'Full catalog — full NFO',
+                    selected: _draft.enableApibay,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableApibay: v)),
+                  ),
+                  _sourceChip(
+                    label: 'TorrentCSV',
+                    tooltip: 'Open-source JSON index',
+                    selected: _draft.enableTorrentCsv,
+                    onSelected: (v) =>
+                        setState(() => _draft = _draft.copyWith(enableTorrentCsv: v)),
+                  ),
+                  _sourceChip(
+                    label: 'YTS',
+                    tooltip: 'HD / 4K Movies — direct .torrent',
+                    selected: _draft.enableYts,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableYts: v)),
+                  ),
+                  _sourceChip(
+                    label: 'EZTV',
+                    tooltip: 'TV Series — direct .torrent',
+                    selected: _draft.enableEztv,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableEztv: v)),
+                  ),
+                  _sourceChip(
+                    label: 'BitSearch',
+                    tooltip: 'Meta-index',
+                    selected: _draft.enableBitSearch,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableBitSearch: v)),
+                  ),
+                  _sourceChip(
+                    label: 'Nyaa',
+                    tooltip: 'Anime / Full catalog RSS',
+                    selected: _draft.enableNyaa,
+                    onSelected: (v) => setState(() => _draft = _draft.copyWith(enableNyaa: v)),
+                  ),
+                  _sourceChip(
+                    label: 'SubsPlease',
+                    tooltip: 'Anime JSON API',
+                    selected: _draft.enableSubsPlease,
+                    onSelected: (v) =>
+                        setState(() => _draft = _draft.copyWith(enableSubsPlease: v)),
+                  ),
+                  _sourceChip(
+                    label: 'SolidTorrents',
+                    tooltip: 'Multi-mirror JSON',
+                    selected: _draft.enableSolidTorrents,
+                    onSelected: (v) =>
+                        setState(() => _draft = _draft.copyWith(enableSolidTorrents: v)),
+                  ),
+                  _sourceChip(
+                    label: 'LimeTorrents',
+                    tooltip: 'Multi-mirror RSS',
+                    selected: _draft.enableLimeTorrents,
+                    onSelected: (v) =>
+                        setState(() => _draft = _draft.copyWith(enableLimeTorrents: v)),
+                  ),
+                  _sourceChip(
+                    label: 'Archive.org',
+                    tooltip: 'Internet Archive BitTorrent',
+                    selected: _draft.enableArchiveOrg,
+                    onSelected: (v) =>
+                        setState(() => _draft = _draft.copyWith(enableArchiveOrg: v)),
+                  ),
+                ],
               ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableApibay,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableApibay: v)),
-                title: const Text('APIBay (Full catalog — full NFO)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableTorrentCsv,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableTorrentCsv: v)),
-                title: const Text('TorrentCSV (Full catalog open-source JSON index)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableYts,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableYts: v)),
-                title: const Text('YTS (Multi-mirror HD / 4K Movies — direct .torrent)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableEztv,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableEztv: v)),
-                title: const Text('EZTV (TV Series — direct .torrent)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableBitSearch,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableBitSearch: v)),
-                title: const Text('BitSearch (Full catalog meta-index)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableNyaa,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableNyaa: v)),
-                title: const Text('Nyaa (Full catalog / Anime RSS — direct .torrent)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableSubsPlease,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableSubsPlease: v)),
-                title: const Text('SubsPlease (Anime JSON API — direct .torrent)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableSolidTorrents,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableSolidTorrents: v)),
-                title: const Text('SolidTorrents (Full catalog multi-mirror JSON)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableLimeTorrents,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableLimeTorrents: v)),
-                title: const Text('LimeTorrents (Full catalog multi-mirror RSS)'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enableArchiveOrg,
-                onChanged: (v) => setState(() => _draft = _draft.copyWith(enableArchiveOrg: v)),
-                title: const Text('Internet Archive (Full catalog BitTorrent)'),
-              ),
+              const SizedBox(height: 4),
               const Divider(),
 
               // 4. Keyword RSS Feeds (feed/?s={query})
@@ -597,45 +610,60 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               const SizedBox(height: 8),
               ..._draft.customSites.map(
-                (site) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Checkbox(
-                    value: site.enabled,
-                    onChanged: (v) {
-                      setState(() {
-                        _draft = _draft.copyWith(
-                          customSites: _draft.customSites
-                              .map((s) => s.id == site.id ? s.copyWith(enabled: v ?? true) : s)
-                              .toList(),
-                        );
-                      });
-                    },
-                  ),
-                  title: Text(
-                    site.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    site.searchUrlTemplate,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                (site) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
                     children: [
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: Checkbox(
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                          value: site.enabled,
+                          onChanged: (v) {
+                            setState(() {
+                              _draft = _draft.copyWith(
+                                customSites: _draft.customSites
+                                    .map((s) => s.id == site.id ? s.copyWith(enabled: v ?? true) : s)
+                                    .toList(),
+                              );
+                            });
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              site.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                            Text(
+                              site.searchUrlTemplate,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                            ),
+                          ],
+                        ),
+                      ),
                       IconButton(
                         tooltip: l10n.t('custom_site_test'),
-                        icon: const Icon(Icons.rss_feed, size: 19),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.rss_feed, size: 18),
                         onPressed: (_testingRss || _testingAllFormats)
                             ? null
                             : () => _testRssSite(existing: site),
                       ),
                       IconButton(
                         tooltip: l10n.t('delete'),
-                        icon: const Icon(Icons.close, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 17),
                         onPressed: () {
                           setState(() {
                             _draft = _draft.copyWith(
