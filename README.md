@@ -67,10 +67,9 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 - **Language Flags in Results**: whenever languages (`FR`, `EN`, `ES`, `DE`, `NL`, `IT`, `MULTI`...) are present in torrent metadata, crisp vector country flags are displayed directly on each result card.
 - **Plain-text NFO / Details Viewer**: displays NFO/MediaInfo safely in monospace text with zero HTML/JS execution.
 
-### ☁️ Live Seedr.cc Integration (Queue, Wishlist, Multi-Account & Discreet Alerts)
+### ☁️ Live Seedr.cc Integration (Wishlist, Video Preview, Multi-Account & Discreet Alerts)
 - **One or More Seedr Accounts**: sign in with **Email & Password** (compatible with Android Bitwarden Autofill; only the OAuth token is saved locally — passwords are never stored).
-- **Local Torrent Queue & Auto-Start**: queue torrents directly from Search results, the Sandbox, or the Seedr account picker; reorder, trigger manually, or let **Auto-start** automatically dispatch the next queued torrent as soon as a transfer finishes.
-- **Seedr Wishlist Manager**: view your Seedr account's Wishlist live, start downloading any wishlisted item in one tap, copy it into the local queue, or remove it cleanly.
+- **Seedr Wishlist Manager**: view your Seedr account's Wishlist live, start downloading any wishlisted item in one tap, or remove it cleanly.
 - **Quota & Active Transfer Picker**: before sending a Magnet link or sanitized `.torrent` file, **Torrent Seeder** checks each account's live free space and indicates whether a **download is currently in progress**, letting you **manually choose** which account to use.
 - **Discreet 2-Second Download Notification**: displays a clean 2-second floating notification (**"File downloaded"**, no modal popup and zero file details) as soon as a Seedr transfer finishes.
 - **Live Account Management & Instant Video Preview**: switch accounts, view storage quota, monitor active transfers, browse folders/files, stream **video previews directly in VLC / mpv / system player** (0 extra MB), open direct HTTPS downloads, download folder ZIPs, copy direct URLs, and delete items in one tap.

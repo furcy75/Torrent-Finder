@@ -638,52 +638,6 @@ void main() {
       expect(attempts[1].torrentCount, equals(0));
     });
 
-    test('persists LocalStorageService torrentQueue, reordering, deduplication & autoProcessQueue',
-        () async {
-      final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_queue_');
-      addTearDown(() {
-        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
-      });
-
-      final storage = LocalStorageService(overrideDirectory: tmpDir);
-      await storage.load();
-
-      final q1 = QueuedTorrentItem(
-        id: 'q1',
-        title: 'Dune.2024.1080p',
-        sizeBytes: 2 * 1024 * 1024 * 1024,
-        magnetUrl: 'magnet:?xt=urn:btih:$hash1&dn=Dune',
-        targetAccountId: 'acc_1',
-        addedAt: DateTime.utc(2026, 12, 3, 12, 0),
-      );
-      final q2 = QueuedTorrentItem(
-        id: 'q2',
-        title: 'Severance.S02E01.1080p',
-        sizeBytes: 1024 * 1024 * 1024,
-        magnetUrl: 'magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&dn=Sev',
-        targetAccountId: 'acc_1',
-        addedAt: DateTime.utc(2026, 12, 3, 12, 5),
-      );
-
-      expect(await storage.enqueueTorrent(q1), isTrue);
-      expect(await storage.enqueueTorrent(q1), isFalse); // duplicate rejected
-      expect(await storage.enqueueTorrent(q2), isTrue);
-      await storage.moveQueuedTorrent(1, 0);
-      await storage.updateQueuedTorrentError('q2', 'Seedr: not_enough_space');
-      await storage.setAutoProcessQueue(false);
-
-      final reloaded = LocalStorageService(overrideDirectory: tmpDir);
-      await reloaded.load();
-      expect(reloaded.autoProcessQueue, isFalse);
-      expect(reloaded.torrentQueue.length, equals(2));
-      expect(reloaded.torrentQueue.first.id, equals('q2'));
-      expect(reloaded.torrentQueue.first.lastError, equals('Seedr: not_enough_space'));
-
-      await reloaded.removeQueuedTorrent('q2');
-      expect(reloaded.torrentQueue.length, equals(1));
-      expect(reloaded.torrentQueue.first.id, equals('q1'));
-    });
-
     test('parses Seedr Wishlist items from get_settings JSON and tolerates legacy torznab JSON', () {
       final parsed = SeedrService.parseWishlistFromSettingsJson({
         'result': true,

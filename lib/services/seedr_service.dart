@@ -332,29 +332,6 @@ class SeedrService {
     });
   }
 
-  /// Sends a locally queued torrent item (magnet or sanitized `.torrent` bytes)
-  /// to Seedr on the specified (or active) account.
-  Future<String> sendQueuedItem(
-    QueuedTorrentItem item, {
-    SeedrSession? account,
-  }) async {
-    final target = account ??
-        (item.targetAccountId != null ? storage.seedrAccountById(item.targetAccountId!) : null) ??
-        storage.activeSeedrAccount;
-    if (item.sanitizedTorrentBase64 != null && item.sanitizedTorrentBase64!.isNotEmpty) {
-      final bytes = base64Decode(item.sanitizedTorrentBase64!);
-      return addTorrentBytes(
-        Uint8List.fromList(bytes),
-        item.fileName ?? '${item.title}.torrent',
-        account: target,
-      );
-    }
-    if (item.magnetUrl != null && item.magnetUrl!.isNotEmpty) {
-      return addMagnet(item.magnetUrl!, account: target);
-    }
-    throw SeedrApiException('Queued torrent has no magnet or .torrent payload.');
-  }
-
   // -------------------------------------------------------------------
   // Seedr Wishlist Management
   // -------------------------------------------------------------------

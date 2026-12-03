@@ -1,14 +1,13 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/safety_report.dart';
-import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/sandbox/bencode.dart';
 import 'package:safetorrent/sandbox/sandbox_worker.dart';
@@ -224,10 +223,12 @@ class _SandboxDialogState extends State<SandboxDialog> {
   }
 
   Future<void> _exportSanitizedTorrent(Uint8List bytes, String rawName) async {
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppL10n.of(context);
     setState(() => _saving = true);
     try {
       final fileName = _safeFileName(rawName);
+      String doneMsg;
       if (Platform.isAndroid || Platform.isIOS) {
         final tmpDir = await getTemporaryDirectory();
         final file = File('${tmpDir.path}${Platform.pathSeparator}$fileName');
@@ -236,27 +237,31 @@ class _SandboxDialogState extends State<SandboxDialog> {
           [XFile(file.path, mimeType: 'application/x-bittorrent', name: fileName)],
           subject: fileName,
         );
-        if (mounted) {
-          setState(() {
-            _savedMessage = l10n.t('sandbox_ready_mobile', {'name': fileName});
-          });
-        }
+        doneMsg = l10n.t('sandbox_ready_mobile', {'name': fileName});
       } else {
         final dir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
         final file = File('${dir.path}${Platform.pathSeparator}$fileName');
         await file.writeAsBytes(bytes, flush: true);
-        if (mounted) {
-          setState(() {
-            _savedMessage = l10n.t('sandbox_saved_desktop', {'path': file.path});
-          });
-        }
+        doneMsg = l10n.t('sandbox_saved_desktop', {'path': file.path});
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(doneMsg),
+          ),
+        );
+      if (mounted) {
+        Navigator.of(context).pop();
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _savedMessage = l10n.t('sandbox_save_error', {'err': '$e'}));
+        setState(() {
+          _saving = false;
+          _savedMessage = l10n.t('sandbox_save_error', {'err': '$e'});
+        });
       }
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -267,37 +272,17 @@ class _SandboxDialogState extends State<SandboxDialog> {
   ) async {
     final storage = widget.storage;
     if (storage == null || storage.seedrAccounts.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppL10n.of(context);
 
     final effectiveSize = totalSizeBytes > 0 ? totalSizeBytes : widget.torrent.sizeBytes;
-    final choice = await SeedrPickerDialog.show(
+    final chosen = await SeedrPickerDialog.show(
       context,
       storage: storage,
       torrentTitle: rawName,
       torrentSizeBytes: effectiveSize,
     );
-    if (choice == null || !mounted) return;
-    final chosen = choice.account;
-
-    if (choice.enqueue) {
-      await storage.enqueueTorrent(
-        QueuedTorrentItem(
-          id: 'q_${DateTime.now().microsecondsSinceEpoch}',
-          title: rawName,
-          sizeBytes: effectiveSize,
-          sanitizedTorrentBase64: base64Encode(bytes),
-          fileName: _safeFileName(rawName),
-          targetAccountId: chosen.id,
-          addedAt: DateTime.now(),
-        ),
-      );
-      if (!mounted) return;
-      setState(
-        () => _savedMessage = l10n.t('queue_added_snack', {'title': rawName}),
-      );
-      widget.onSentToSeedr?.call();
-      return;
-    }
+    if (chosen == null || !mounted) return;
 
     setState(() => _sendingSeedr = true);
     try {
@@ -309,19 +294,29 @@ class _SandboxDialogState extends State<SandboxDialog> {
       );
       await storage.setActiveSeedrAccount(chosen.id);
       widget.onSeedrTransferStarted?.call(chosen.id);
-      if (!mounted) return;
-      setState(
-        () => _savedMessage = l10n.t('sent_to_seedr', {
-          'account': chosen.displayName,
-          'msg': msg,
-        }),
-      );
       widget.onSentToSeedr?.call();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              l10n.t('sent_to_seedr', {
+                'account': chosen.displayName,
+                'msg': msg,
+              }),
+            ),
+          ),
+        );
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _savedMessage = '$e');
-    } finally {
-      if (mounted) setState(() => _sendingSeedr = false);
+      setState(() {
+        _sendingSeedr = false;
+        _savedMessage = '$e';
+      });
     }
   }
 
@@ -332,7 +327,28 @@ class _SandboxDialogState extends State<SandboxDialog> {
     final report = res?.report;
     final seedrReady = (widget.storage?.seedrAccounts.isNotEmpty ?? false);
 
-    return AlertDialog(
+    void confirmPrimary() {
+      if (_saving || _sendingSeedr) return;
+      if (report != null && report.safeToDownload && res?.sanitizedBytes != null) {
+        if (seedrReady) {
+          _sendSanitizedToSeedr(res!.sanitizedBytes!, widget.torrent.title, report.totalSizeBytes);
+        } else {
+          _exportSanitizedTorrent(res!.sanitizedBytes!, widget.torrent.title);
+        }
+      }
+    }
+
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter): confirmPrimary,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): confirmPrimary,
+        const SingleActivator(LogicalKeyboardKey.space): confirmPrimary,
+        const SingleActivator(LogicalKeyboardKey.select): confirmPrimary,
+        const SingleActivator(LogicalKeyboardKey.gameButtonA): confirmPrimary,
+      },
+      child: Focus(
+        autofocus: true,
+        child: AlertDialog(
       backgroundColor: const Color(0xFF111C33),
       title: Row(
         children: [
@@ -500,6 +516,8 @@ class _SandboxDialogState extends State<SandboxDialog> {
           ),
         ],
       ],
+        ),
+      ),
     );
   }
 

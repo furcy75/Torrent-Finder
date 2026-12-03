@@ -165,11 +165,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     final l10n = AppL10n.of(context);
     final items = widget.storage.watchlist;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hPad = constraints.maxWidth > 960
+            ? (constraints.maxWidth - 960) / 2 + 16
+            : 16.0;
+        return ListView(
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
           children: [
             Text(
               l10n.t('watchlist_title'),
@@ -262,8 +264,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             else
               ...items.map((item) => _buildWatchlistCard(l10n, item)),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 

@@ -58,7 +58,6 @@ class _HomeShellState extends State<HomeShell> {
   final Set<String> _manuallyCancelledTransferIds = {};
   Timer? _completionPollTimer;
   bool _pollingCompletion = false;
-  bool _dispatchingQueue = false;
 
   @override
   void initState() {
@@ -96,7 +95,7 @@ class _HomeShellState extends State<HomeShell> {
         context,
         filePath: path,
         storage: widget.storage,
-        onSentToSeedr: () => _openSeedrTab(refresh: true),
+        onSentToSeedr: () => setState(() => _seedrRefreshSignal++),
         onSeedrTransferStarted: _onSeedrTransferStarted,
       );
     });
@@ -142,17 +141,14 @@ class _HomeShellState extends State<HomeShell> {
     final completed = prevIds.where(
       (id) => !currentIds.contains(id) && !_manuallyCancelledTransferIds.contains(id),
     );
-    var finishedNow = false;
     if (completed.isNotEmpty) {
       _pendingNewTransferTicks.remove(accountId);
       _showDiscreetDownloadFinishedPopup();
-      finishedNow = true;
     } else if (_pendingNewTransferTicks.containsKey(accountId) && currentIds.isEmpty) {
       final baseline = _baselineItemCountByAccount[accountId];
       if (baseline != null && rootItemCount > baseline) {
         _pendingNewTransferTicks.remove(accountId);
         _showDiscreetDownloadFinishedPopup();
-        finishedNow = true;
       }
     }
 
@@ -164,63 +160,6 @@ class _HomeShellState extends State<HomeShell> {
       _pendingNewTransferTicks.remove(accountId);
     }
     _ensureCompletionPolling();
-
-    if (finishedNow &&
-        currentIds.isEmpty &&
-        widget.storage.autoProcessQueue &&
-        widget.storage.torrentQueue.isNotEmpty) {
-      _tryAutoDispatchNextQueued(accountId);
-    }
-  }
-
-  Future<void> _tryAutoDispatchNextQueued(String accountId) async {
-    if (_dispatchingQueue || !mounted) return;
-    final acc = widget.storage.seedrAccountById(accountId);
-    if (acc == null) return;
-    final queue = widget.storage.torrentQueue;
-    if (queue.isEmpty) return;
-
-    final nextIdx = queue.indexWhere(
-      (q) => q.targetAccountId == null || q.targetAccountId == accountId,
-    );
-    if (nextIdx == -1) return;
-    final item = queue[nextIdx];
-
-    // If free space is known and definitely too small, skip auto-dispatch until user frees space
-    final free = acc.lastSpaceFree;
-    if (free != null && item.sizeBytes > 0 && free < item.sizeBytes) {
-      return;
-    }
-
-    _dispatchingQueue = true;
-    try {
-      final seedr = SeedrService(storage: widget.storage);
-      await seedr.sendQueuedItem(item, account: acc);
-      await widget.storage.removeQueuedTorrent(item.id);
-      _onSeedrTransferStarted(acc.id);
-      if (mounted) {
-        setState(() => _seedrRefreshSignal++);
-        final l10n = AppL10n.of(context);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              duration: const Duration(seconds: 2),
-              content: Text(
-                l10n.t('queue_auto_sent', {
-                  'title': item.title,
-                  'account': acc.displayName,
-                }),
-              ),
-            ),
-          );
-      }
-    } catch (e) {
-      await widget.storage.updateQueuedTorrentError(item.id, '$e');
-      if (mounted) setState(() => _seedrRefreshSignal++);
-    } finally {
-      _dispatchingQueue = false;
-    }
   }
 
   void _onSeedrTransferCancelled(String transferId) {
@@ -387,7 +326,6 @@ class _HomeShellState extends State<HomeShell> {
     final l10n = AppL10n.of(context);
     final watchlistCount = widget.storage.watchlist.length;
     final seedrCount = widget.storage.seedrAccounts.length;
-    final queueCount = widget.storage.torrentQueue.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -559,12 +497,9 @@ class _HomeShellState extends State<HomeShell> {
           ),
           NavigationDestination(
             icon: Badge(
-              isLabelVisible: queueCount > 0 || seedrCount > 0,
-              backgroundColor:
-                  queueCount > 0 ? const Color(0xFFF59E0B) : const Color(0xFF22C55E),
-              label: queueCount > 0
-                  ? Text('$queueCount')
-                  : (seedrCount > 1 ? Text('$seedrCount') : null),
+              isLabelVisible: seedrCount > 0,
+              backgroundColor: const Color(0xFF22C55E),
+              label: seedrCount > 1 ? Text('$seedrCount') : null,
               smallSize: 8,
               child: const Icon(Icons.cloud_outlined),
             ),
