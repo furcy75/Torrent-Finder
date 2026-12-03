@@ -95,11 +95,11 @@ flowchart LR
 
 ---
 
-## 🔎 11 Built-in Full-Catalog Indexers + Custom Websites + Torznab
+## 🔎 11 Built-in Full-Catalog Indexers + Keyword RSS Feeds + Torznab
 
 All sources search the **entire catalog** (Movies, TV Series, Anime, Music, Books, Software, Games...) and can be toggled individually in **⚙️ Settings**:
 - **11 Built-in Indexers**: **Knaben** (multi-tracker: 1337x, TPB, TGx, RuTracker, Nyaa...), **APIBay** (with full NFO), **TorrentCSV**, **YTS** (multi-mirror), **EZTV**, **BitSearch**, **Nyaa**, **SubsPlease**, **SolidTorrents**, **LimeTorrents**, **Internet Archive**.
-- **🌐 Custom Websites Extractor (Built-in)**: enter any website in **⚙️ Settings** and click **Auto-analyze** to automatically discover its search bar (`{query}`), magnet/`.torrent` links (1-step or 2-step detail pages), and multi-page pagination (1–5 pages via `{page}` or auto-detected *Next* link). Also supports optional CSS selectors, live **Test** button, and **JSON Import / Export** — pure HTTP, zero browser, zero ads.
+- **📡 Keyword RSS Feeds (`feed/?s={query}`)**: enter any website address (or an RSS URL directly) in **⚙️ Settings** and click **Test RSS** to auto-detect `/feed/?s={query}` (and common RSS/Atom search endpoints), validate the feed live with a test keyword, and automatically extract `magnet:` / `.torrent` links (directly from XML or from each item's article page) — pure HTTP, zero browser, zero ads, with **JSON Import / Export**.
 - **🔌 Optional Torznab**: connect **Jackett** or **Prowlarr** (full catalog).
 
 ---

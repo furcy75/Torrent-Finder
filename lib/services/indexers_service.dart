@@ -684,20 +684,35 @@ class IndexersService {
           );
         }
       } else {
-        // Fallback to smart generic HTML/2-step extractor for BitSearch's updated layout
-        final extracted = await _customSiteService.extractFromResponse(
-          config: const CustomSiteConfig(
-            id: 'builtin_bitsearch',
-            name: 'BitSearch',
-            searchUrlTemplate: 'https://bitsearch.to/search?q={query}&sort=seeders',
-            followDetailPages: true,
-          ),
-          pageUri: activeUri,
-          body: body,
-        );
-        for (final item in extracted) {
-          final uid = item.infoHash ?? item.id;
-          if (seen.add(uid)) out.add(item);
+        // Fallback: scan generic magnet links on BitSearch's updated HTML layout
+        for (final a in doc.querySelectorAll('a[href^="magnet:?"]').take(35)) {
+          final magnet = (a.attributes['href'] ?? '').trim();
+          final hash = _extractHashFromMagnet(magnet);
+          if (hash == null || !seen.add(hash)) continue;
+          final dn = Uri.tryParse(magnet)?.queryParameters['dn']?.trim();
+          final title = (dn != null && dn.isNotEmpty) ? dn : 'BitSearch $hash';
+          final (quality, tags) = ReleaseParser.parseQuality(title);
+          final langs = ReleaseParser.detectLanguages(title);
+          final (preStatus, preWarn) = ReleaseParser.preScanTitle(title, 0, 0);
+          out.add(
+            TorrentResult(
+              id: 'bit-${hash.substring(0, 12).toLowerCase()}',
+              title: title,
+              quality: quality,
+              qualityTags: tags,
+              sizeBytes: 0,
+              sizeHuman: '—',
+              seeders: 0,
+              leechers: 0,
+              detectedLanguages: langs,
+              languageMatch: ReleaseParser.matchesAnyLanguage(langs, languages),
+              indexer: 'BitSearch',
+              infoHash: hash,
+              magnetUrl: magnet,
+              preScanStatus: preStatus,
+              preScanWarnings: preWarn,
+            ),
+          );
         }
       }
     }

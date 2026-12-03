@@ -106,8 +106,8 @@ void main() {
       expect(l10n.t('sources_errors_chip'), isNot(equals('sources_errors_chip')));
       expect(l10n.t('sort_date_desc'), isNot(equals('sort_date_desc')));
       expect(l10n.t('sort_date_asc'), isNot(equals('sort_date_asc')));
-      expect(l10n.t('custom_site_analyze'), isNot(equals('custom_site_analyze')));
-      expect(l10n.t('custom_site_max_pages'), isNot(equals('custom_site_max_pages')));
+      expect(l10n.t('custom_site_test_ok'), isNot(equals('custom_site_test_ok')));
+      expect(l10n.t('custom_site_test_empty'), isNot(equals('custom_site_test_empty')));
       expect(l10n.t('settings_prefs_section'), isNot(equals('settings_prefs_section')));
       expect(l10n.t('cat_version_lang'), isNot(equals('cat_version_lang')));
       expect(l10n.t('settings_reset_filters'), isNot(equals('settings_reset_filters')));

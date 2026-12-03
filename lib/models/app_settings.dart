@@ -32,72 +32,33 @@ class TorznabConfig {
       );
 }
 
-/// User-defined website search & HTML/RSS/JSON data extractor (like Cardigann /
-/// qBittorrent search plugins, 100% on-device via pure HTTP with zero JS/ads).
+/// User-defined RSS/Atom feed search source with keyword placeholder
+/// (e.g. `https://example.org/feed/?s={query}` or bare site URL auto-probed).
 ///
-/// Supports:
-/// - URL templates with `{query}`, `{query_plus}`, `{query_dash}`, `{page}`, `{page0}`
-/// - Automatic multi-page crawling (1–5 pages via `{page}` or auto-detected next link)
-/// - Smart auto-extraction when CSS selectors are left blank
-/// - Optional CSS selectors (`rowSelector`, `titleSelector`, `linkSelector`,
-///   `sizeSelector`, `seedersSelector`, `nextPageSelector`)
-/// - Optional 2-step extraction (`followDetailPages`) for sites where magnet /
-///   `.torrent` links only appear on individual result detail pages.
+/// 100% on-device pure HTTP (zero browser, zero JS, zero ads).
 class CustomSiteConfig {
   const CustomSiteConfig({
     required this.id,
     required this.name,
     required this.searchUrlTemplate,
-    this.followDetailPages = false,
-    this.maxPages = 1,
-    this.nextPageSelector = '',
-    this.rowSelector = '',
-    this.titleSelector = '',
-    this.linkSelector = '',
-    this.sizeSelector = '',
-    this.seedersSelector = '',
     this.enabled = true,
   });
 
   final String id;
   final String name;
   final String searchUrlTemplate;
-  final bool followDetailPages;
-  final int maxPages;
-  final String nextPageSelector;
-  final String rowSelector;
-  final String titleSelector;
-  final String linkSelector;
-  final String sizeSelector;
-  final String seedersSelector;
   final bool enabled;
 
   CustomSiteConfig copyWith({
     String? id,
     String? name,
     String? searchUrlTemplate,
-    bool? followDetailPages,
-    int? maxPages,
-    String? nextPageSelector,
-    String? rowSelector,
-    String? titleSelector,
-    String? linkSelector,
-    String? sizeSelector,
-    String? seedersSelector,
     bool? enabled,
   }) {
     return CustomSiteConfig(
       id: id ?? this.id,
       name: name ?? this.name,
       searchUrlTemplate: searchUrlTemplate ?? this.searchUrlTemplate,
-      followDetailPages: followDetailPages ?? this.followDetailPages,
-      maxPages: (maxPages ?? this.maxPages).clamp(1, 5),
-      nextPageSelector: nextPageSelector ?? this.nextPageSelector,
-      rowSelector: rowSelector ?? this.rowSelector,
-      titleSelector: titleSelector ?? this.titleSelector,
-      linkSelector: linkSelector ?? this.linkSelector,
-      sizeSelector: sizeSelector ?? this.sizeSelector,
-      seedersSelector: seedersSelector ?? this.seedersSelector,
       enabled: enabled ?? this.enabled,
     );
   }
@@ -106,31 +67,15 @@ class CustomSiteConfig {
         'id': id,
         'name': name,
         'searchUrlTemplate': searchUrlTemplate,
-        'followDetailPages': followDetailPages,
-        'maxPages': maxPages.clamp(1, 5),
-        'nextPageSelector': nextPageSelector,
-        'rowSelector': rowSelector,
-        'titleSelector': titleSelector,
-        'linkSelector': linkSelector,
-        'sizeSelector': sizeSelector,
-        'seedersSelector': seedersSelector,
         'enabled': enabled,
       };
 
   factory CustomSiteConfig.fromJson(Map<String, dynamic> json) => CustomSiteConfig(
         id: (json['id'] as String? ?? '').trim().isNotEmpty
             ? (json['id'] as String).trim()
-            : 'site_${DateTime.now().microsecondsSinceEpoch}',
+            : 'rss_${DateTime.now().microsecondsSinceEpoch}',
         name: (json['name'] as String? ?? '').trim(),
         searchUrlTemplate: (json['searchUrlTemplate'] as String? ?? '').trim(),
-        followDetailPages: json['followDetailPages'] as bool? ?? false,
-        maxPages: ((json['maxPages'] as num?)?.toInt() ?? 1).clamp(1, 5),
-        nextPageSelector: (json['nextPageSelector'] as String? ?? '').trim(),
-        rowSelector: (json['rowSelector'] as String? ?? '').trim(),
-        titleSelector: (json['titleSelector'] as String? ?? '').trim(),
-        linkSelector: (json['linkSelector'] as String? ?? '').trim(),
-        sizeSelector: (json['sizeSelector'] as String? ?? '').trim(),
-        seedersSelector: (json['seedersSelector'] as String? ?? '').trim(),
         enabled: json['enabled'] as bool? ?? true,
       );
 

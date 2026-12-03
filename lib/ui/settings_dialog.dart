@@ -38,24 +38,15 @@ class _SettingsDialogState extends State<SettingsDialog> {
   final _tzUrlCtrl = TextEditingController();
   final _tzKeyCtrl = TextEditingController();
 
-  // Custom website extractor controllers
-  final _csNameCtrl = TextEditingController();
-  final _csUrlCtrl = TextEditingController();
-  final _csNextPageCtrl = TextEditingController();
-  final _csRowCtrl = TextEditingController();
-  final _csTitleCtrl = TextEditingController();
-  final _csLinkCtrl = TextEditingController();
-  final _csSizeCtrl = TextEditingController();
-  final _csSeedersCtrl = TextEditingController();
-  final _csTestQueryCtrl = TextEditingController(text: 'ubuntu');
+  // Keyword RSS feed controllers
+  final _rssNameCtrl = TextEditingController();
+  final _rssUrlCtrl = TextEditingController();
+  final _rssTestQueryCtrl = TextEditingController(text: 'ubuntu');
 
-  bool _csFollowDetailPages = false;
-  int _csMaxPages = 1;
-  bool _testingCustomSite = false;
-  bool _analyzingCustomSite = false;
-  String? _csTestFeedback;
-  List<String> _csTestPreview = const [];
-  bool _csTestIsError = false;
+  bool _testingRss = false;
+  String? _rssTestFeedback;
+  List<String> _rssTestPreview = const [];
+  bool _rssTestIsError = false;
 
   @override
   void initState() {
@@ -68,15 +59,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
     _tzNameCtrl.dispose();
     _tzUrlCtrl.dispose();
     _tzKeyCtrl.dispose();
-    _csNameCtrl.dispose();
-    _csUrlCtrl.dispose();
-    _csNextPageCtrl.dispose();
-    _csRowCtrl.dispose();
-    _csTitleCtrl.dispose();
-    _csLinkCtrl.dispose();
-    _csSizeCtrl.dispose();
-    _csSeedersCtrl.dispose();
-    _csTestQueryCtrl.dispose();
+    _rssNameCtrl.dispose();
+    _rssUrlCtrl.dispose();
+    _rssTestQueryCtrl.dispose();
     super.dispose();
   }
 
@@ -104,179 +89,122 @@ class _SettingsDialogState extends State<SettingsDialog> {
     });
   }
 
-  CustomSiteConfig? _buildDraftCustomSite() {
-    final name = _csNameCtrl.text.trim();
-    final url = _csUrlCtrl.text.trim();
-    if (name.isEmpty || CustomSiteService.buildSearchUri(url, 'test') == null) {
-      return null;
-    }
-    return CustomSiteConfig(
-      id: 'cs_${DateTime.now().microsecondsSinceEpoch}',
-      name: name,
-      searchUrlTemplate: url,
-      followDetailPages: _csFollowDetailPages,
-      maxPages: _csMaxPages,
-      nextPageSelector: _csNextPageCtrl.text.trim(),
-      rowSelector: _csRowCtrl.text.trim(),
-      titleSelector: _csTitleCtrl.text.trim(),
-      linkSelector: _csLinkCtrl.text.trim(),
-      sizeSelector: _csSizeCtrl.text.trim(),
-      seedersSelector: _csSeedersCtrl.text.trim(),
-    );
+  static String _defaultSiteNameFromUrl(String rawUrl) {
+    final uri = CustomSiteService.buildSearchUri(rawUrl, 'test');
+    if (uri == null || uri.host.isEmpty) return '';
+    final clean = uri.host.replaceFirst(RegExp(r'^www\.'), '').split('.').first;
+    if (clean.isEmpty) return uri.host;
+    return clean[0].toUpperCase() + clean.substring(1);
   }
 
-  void _addCustomSite() {
+  void _addRssSite() {
     final l10n = AppL10n.of(context);
-    final cfg = _buildDraftCustomSite();
-    if (cfg == null) {
+    final rawUrl = _rssUrlCtrl.text.trim();
+    final candidates = CustomSiteService.buildCandidateFeedTemplates(rawUrl);
+    if (candidates.isEmpty || CustomSiteService.buildSearchUri(candidates.first, 'test') == null) {
       setState(() {
-        _csTestIsError = true;
-        _csTestFeedback = l10n.t('custom_site_invalid_url');
-        _csTestPreview = const [];
+        _rssTestIsError = true;
+        _rssTestFeedback = l10n.t('custom_site_invalid_url');
+        _rssTestPreview = const [];
       });
       return;
     }
+    final template = candidates.first;
+    final name = _rssNameCtrl.text.trim().isNotEmpty
+        ? _rssNameCtrl.text.trim()
+        : _defaultSiteNameFromUrl(template);
+    if (name.isEmpty) {
+      setState(() {
+        _rssTestIsError = true;
+        _rssTestFeedback = l10n.t('custom_site_invalid_url');
+        _rssTestPreview = const [];
+      });
+      return;
+    }
+
+    final cfg = CustomSiteConfig(
+      id: 'rss_${DateTime.now().microsecondsSinceEpoch}',
+      name: name,
+      searchUrlTemplate: template,
+    );
     setState(() {
       _draft = _draft.copyWith(customSites: [..._draft.customSites, cfg]);
-      _csNameCtrl.clear();
-      _csUrlCtrl.clear();
-      _csNextPageCtrl.clear();
-      _csRowCtrl.clear();
-      _csTitleCtrl.clear();
-      _csLinkCtrl.clear();
-      _csSizeCtrl.clear();
-      _csSeedersCtrl.clear();
-      _csFollowDetailPages = false;
-      _csMaxPages = 1;
-      _csTestFeedback = null;
-      _csTestPreview = const [];
-      _csTestIsError = false;
+      _rssNameCtrl.clear();
+      _rssUrlCtrl.clear();
+      _rssTestFeedback = null;
+      _rssTestPreview = const [];
+      _rssTestIsError = false;
     });
   }
 
-  Future<void> _analyzeCustomSite() async {
+  Future<void> _testRssSite({CustomSiteConfig? existing}) async {
     final l10n = AppL10n.of(context);
-    final rawUrl = _csUrlCtrl.text.trim();
-    if (rawUrl.isEmpty) {
+    final rawUrl = existing?.searchUrlTemplate ?? _rssUrlCtrl.text.trim();
+    if (rawUrl.isEmpty || CustomSiteService.buildCandidateFeedTemplates(rawUrl).isEmpty) {
       setState(() {
-        _csTestIsError = true;
-        _csTestFeedback = l10n.t('custom_site_invalid_url');
-        _csTestPreview = const [];
+        _rssTestIsError = true;
+        _rssTestFeedback = l10n.t('custom_site_invalid_url');
+        _rssTestPreview = const [];
       });
       return;
     }
 
-    final sampleQuery = _csTestQueryCtrl.text.trim().isNotEmpty
-        ? _csTestQueryCtrl.text.trim()
+    final testQuery = _rssTestQueryCtrl.text.trim().isNotEmpty
+        ? _rssTestQueryCtrl.text.trim()
         : 'ubuntu';
 
     setState(() {
-      _analyzingCustomSite = true;
-      _csTestFeedback = null;
-      _csTestPreview = const [];
-      _csTestIsError = false;
+      _testingRss = true;
+      _rssTestFeedback = null;
+      _rssTestPreview = const [];
+      _rssTestIsError = false;
     });
 
-    final analysis = await _customSiteService.analyzeWebsite(
-      rawUrl,
-      sampleQuery: sampleQuery,
-      preferredName: _csNameCtrl.text.trim(),
+    final res = await _customSiteService.testRssSite(
+      rawUrlOrTemplate: rawUrl,
+      siteName: existing?.name ?? _rssNameCtrl.text.trim(),
+      testQuery: testQuery,
+      probeAlternatives: existing == null,
     );
     if (!mounted) return;
 
-    final suggested = analysis.suggestedConfig;
+    final label = existing?.name ??
+        (_rssNameCtrl.text.trim().isNotEmpty
+            ? _rssNameCtrl.text.trim()
+            : (res.detectedSiteName ?? _defaultSiteNameFromUrl(rawUrl)));
+
     setState(() {
-      _analyzingCustomSite = false;
-      if (suggested != null) {
-        if (_csNameCtrl.text.trim().isEmpty) {
-          _csNameCtrl.text = suggested.name;
+      _testingRss = false;
+      if (existing == null && res.resolvedFeedTemplate != null) {
+        _rssUrlCtrl.text = res.resolvedFeedTemplate!;
+        if (_rssNameCtrl.text.trim().isEmpty && (res.detectedSiteName?.isNotEmpty ?? false)) {
+          _rssNameCtrl.text = res.detectedSiteName!;
         }
-        _csUrlCtrl.text = suggested.searchUrlTemplate;
-        _csFollowDetailPages = suggested.followDetailPages;
-        _csMaxPages = suggested.maxPages;
       }
 
-      if (analysis.error != null) {
-        _csTestIsError = true;
-        _csTestFeedback = analysis.error;
-        _csTestPreview = const [];
-      } else if (analysis.sampleCount == 0) {
-        _csTestIsError = true;
-        _csTestFeedback = l10n.t('custom_site_analyze_empty', {
-          'format': analysis.detectedFormat.isNotEmpty ? analysis.detectedFormat : 'HTML',
-        });
-        _csTestPreview = const [];
+      if (res.error != null) {
+        _rssTestIsError = true;
+        _rssTestFeedback = label.isNotEmpty ? '$label: ${res.error}' : res.error;
+        _rssTestPreview = const [];
+      } else if (res.results.isEmpty) {
+        _rssTestIsError = true;
+        _rssTestFeedback =
+            '$label: ${l10n.t('custom_site_test_empty', {'items': '${res.rssItemCount}'})}';
+        _rssTestPreview = res.resolvedFeedTemplate != null
+            ? ['📡 ${res.resolvedFeedTemplate}']
+            : const [];
       } else {
-        _csTestIsError = false;
-        _csTestFeedback = l10n.t('custom_site_analyze_ok', {
-          'format': analysis.detectedFormat,
-          'count': '${analysis.sampleCount}',
-          'mode': analysis.usedTwoStep
-              ? l10n.t('custom_site_mode_2step')
-              : l10n.t('custom_site_mode_1step'),
-          'paging': analysis.hasPagination ? l10n.t('custom_site_paging_detected') : '',
-        });
-        _csTestPreview = analysis.previewTitles;
+        _rssTestIsError = false;
+        _rssTestFeedback =
+            '$label: ${l10n.t('custom_site_test_ok', {'count': '${res.results.length}', 'items': '${res.rssItemCount}'})}';
+        _rssTestPreview = [
+          if (res.resolvedFeedTemplate != null) '📡 ${res.resolvedFeedTemplate}',
+          ...res.results
+              .take(3)
+              .map((r) => '• ${r.title}${r.sizeBytes > 0 ? ' (${r.sizeHuman})' : ''}'),
+        ];
       }
     });
-  }
-
-  Future<void> _testCustomSite({CustomSiteConfig? existing}) async {
-    final l10n = AppL10n.of(context);
-    final cfg = existing ?? _buildDraftCustomSite();
-    if (cfg == null) {
-      setState(() {
-        _csTestIsError = true;
-        _csTestFeedback = l10n.t('custom_site_invalid_url');
-        _csTestPreview = const [];
-      });
-      return;
-    }
-
-    final testQuery = _csTestQueryCtrl.text.trim().isNotEmpty
-        ? _csTestQueryCtrl.text.trim()
-        : 'ubuntu';
-
-    setState(() {
-      _testingCustomSite = true;
-      _csTestFeedback = null;
-      _csTestPreview = const [];
-      _csTestIsError = false;
-    });
-
-    final res = await _customSiteService.testSite(cfg, testQuery: testQuery);
-    if (!mounted) return;
-
-    if (res.error != null) {
-      setState(() {
-        _testingCustomSite = false;
-        _csTestIsError = true;
-        _csTestFeedback = '${cfg.name}: ${res.error}';
-        _csTestPreview = const [];
-      });
-    } else if (res.results.isEmpty) {
-      setState(() {
-        _testingCustomSite = false;
-        _csTestIsError = true;
-        _csTestFeedback =
-            '${cfg.name}: ${l10n.t('custom_site_test_empty', {'status': '${res.httpStatus ?? 200}'})}';
-        _csTestPreview = const [];
-      });
-    } else {
-      final pagesNote = res.pagesFetched > 1
-          ? l10n.t('custom_site_test_pages', {'pages': '${res.pagesFetched}'})
-          : '';
-      setState(() {
-        _testingCustomSite = false;
-        _csTestIsError = false;
-        _csTestFeedback =
-            '${cfg.name}: ${l10n.t('custom_site_test_ok', {'count': '${res.results.length}'})}$pagesNote';
-        _csTestPreview = res.results
-            .take(3)
-            .map((r) => '• ${r.title} (${r.sizeHuman}, ▲${r.seeders})')
-            .toList();
-      });
-    }
   }
 
   Future<void> _exportCustomSites() async {
@@ -363,22 +291,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
       );
   }
 
-  Widget _miniBadge(String label, Color bg, Color fg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 10, color: fg)),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
     final seedrAccounts = widget.storage.seedrAccounts;
-    final busy = _testingCustomSite || _analyzingCustomSite;
 
     return AlertDialog(
       backgroundColor: const Color(0xFF111C33),
@@ -596,7 +512,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               const Divider(),
 
-              // 4. Custom Websites Extractor (Auto-Analyze + Multi-Page + CSS + 2-Step)
+              // 4. Keyword RSS Feeds (feed/?s={query})
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -653,32 +569,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       });
                     },
                   ),
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          site.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      if (site.maxPages > 1) ...[
-                        const SizedBox(width: 6),
-                        _miniBadge(
-                          '${site.maxPages}p',
-                          const Color(0xFF14532D),
-                          const Color(0xFF86EFAC),
-                        ),
-                      ],
-                      if (site.followDetailPages) ...[
-                        const SizedBox(width: 6),
-                        _miniBadge(
-                          l10n.t('custom_site_2step_badge'),
-                          const Color(0xFF0C4A6E),
-                          const Color(0xFF7DD3FC),
-                        ),
-                      ],
-                    ],
+                  title: Text(
+                    site.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     site.searchUrlTemplate,
@@ -691,8 +585,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     children: [
                       IconButton(
                         tooltip: l10n.t('custom_site_test'),
-                        icon: const Icon(Icons.play_arrow_outlined, size: 19),
-                        onPressed: busy ? null : () => _testCustomSite(existing: site),
+                        icon: const Icon(Icons.rss_feed, size: 19),
+                        onPressed: _testingRss ? null : () => _testRssSite(existing: site),
                       ),
                       IconButton(
                         tooltip: l10n.t('delete'),
@@ -712,147 +606,28 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               TextField(
                 key: const Key('custom_site_name_field'),
-                controller: _csNameCtrl,
+                controller: _rssNameCtrl,
                 decoration: InputDecoration(
                   labelText: l10n.t('custom_site_name'),
                   isDense: true,
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('custom_site_url_field'),
-                      controller: _csUrlCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.t('custom_site_url_label'),
-                        hintText: l10n.t('custom_site_url_hint'),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    key: const Key('analyze_custom_site_btn'),
-                    onPressed: busy ? null : _analyzeCustomSite,
-                    icon: _analyzingCustomSite
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.auto_fix_high, size: 17),
-                    label: Text(
-                      _analyzingCustomSite
-                          ? l10n.t('custom_site_analyzing')
-                          : l10n.t('custom_site_analyze'),
-                    ),
-                  ),
-                ],
+              TextField(
+                key: const Key('custom_site_url_field'),
+                controller: _rssUrlCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.t('custom_site_url_label'),
+                  hintText: l10n.t('custom_site_url_hint'),
+                  isDense: true,
+                ),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  Text(
-                    '${l10n.t('custom_site_max_pages')}:',
-                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                  ),
-                  for (final p in [1, 2, 3, 4, 5])
-                    ChoiceChip(
-                      label: Text('$p', style: const TextStyle(fontSize: 12)),
-                      selected: _csMaxPages == p,
-                      visualDensity: VisualDensity.compact,
-                      onSelected: (_) => setState(() => _csMaxPages = p),
-                    ),
-                ],
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: _csFollowDetailPages,
-                onChanged: (v) => setState(() => _csFollowDetailPages = v),
-                title: Text(l10n.t('custom_site_2step'), style: const TextStyle(fontSize: 13)),
-                subtitle: Text(
-                  l10n.t('custom_site_2step_sub'),
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                ),
-              ),
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 8),
-                title: Text(
-                  l10n.t('custom_site_advanced_css'),
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                ),
-                children: [
-                  TextField(
-                    controller: _csNextPageCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('custom_site_next_sel'),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _csRowCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('custom_site_row_sel'),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _csTitleCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('custom_site_title_sel'),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _csLinkCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('custom_site_link_sel'),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _csSizeCtrl,
-                          decoration: InputDecoration(
-                            labelText: l10n.t('custom_site_size_sel'),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _csSeedersCtrl,
-                          decoration: InputDecoration(
-                            labelText: l10n.t('custom_site_seeders_sel'),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
-                      controller: _csTestQueryCtrl,
+                      controller: _rssTestQueryCtrl,
                       decoration: InputDecoration(
                         labelText: l10n.t('custom_site_test_query'),
                         isDense: true,
@@ -861,16 +636,17 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    onPressed: busy ? null : () => _testCustomSite(),
-                    icon: _testingCustomSite
+                    key: const Key('test_rss_site_btn'),
+                    onPressed: _testingRss ? null : () => _testRssSite(),
+                    icon: _testingRss
                         ? const SizedBox(
                             width: 14,
                             height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.science_outlined, size: 17),
+                        : const Icon(Icons.rss_feed, size: 17),
                     label: Text(
-                      _testingCustomSite
+                      _testingRss
                           ? l10n.t('custom_site_testing')
                           : l10n.t('custom_site_test'),
                     ),
@@ -878,23 +654,23 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     key: const Key('add_custom_site_btn'),
-                    onPressed: _addCustomSite,
+                    onPressed: _addRssSite,
                     child: Text(l10n.t('add')),
                   ),
                 ],
               ),
-              if (_csTestFeedback != null) ...[
+              if (_rssTestFeedback != null) ...[
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: _csTestIsError
+                    color: _rssTestIsError
                         ? const Color(0xFF451A03)
                         : const Color(0xFF052E16),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: _csTestIsError
+                      color: _rssTestIsError
                           ? const Color(0xFFF59E0B)
                           : const Color(0xFF22C55E),
                     ),
@@ -903,18 +679,18 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _csTestFeedback!,
+                        _rssTestFeedback!,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _csTestIsError
+                          color: _rssTestIsError
                               ? const Color(0xFFFDE68A)
                               : const Color(0xFF86EFAC),
                         ),
                       ),
-                      if (_csTestPreview.isNotEmpty) ...[
+                      if (_rssTestPreview.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        ..._csTestPreview.map(
+                        ..._rssTestPreview.map(
                           (line) => Text(
                             line,
                             maxLines: 1,

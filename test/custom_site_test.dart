@@ -16,257 +16,219 @@ import 'package:safetorrent/services/thumbnail_service.dart';
 void main() {
   final service = CustomSiteService();
 
-  group('CustomSiteService.buildSearchUri', () {
-    test('expands {query}, {query_plus}, and {query_dash}', () {
+  group('CustomSiteService.buildSearchUri & buildCandidateFeedTemplates', () {
+    test('expands {query}, {query_plus}, {query_dash} and defaults bare site URLs to /feed/?s=', () {
       expect(
-        CustomSiteService.buildSearchUri('https://example.org/search?q={query}', 'dune part two')
+        CustomSiteService.buildSearchUri('https://example.org/feed/?s={query}', 'dune part two')
             .toString(),
-        equals('https://example.org/search?q=dune%20part%20two'),
+        equals('https://example.org/feed/?s=dune%20part%20two'),
       );
       expect(
         CustomSiteService.buildSearchUri(
-          'https://example.org/find?s={query_plus}',
+          'https://example.org/feed/?s={query_plus}',
           'dune part two',
         ).toString(),
-        equals('https://example.org/find?s=dune+part+two'),
+        equals('https://example.org/feed/?s=dune+part+two'),
       );
       expect(
         CustomSiteService.buildSearchUri(
-          'https://example.org/search/{query_dash}/1/',
+          'https://example.org/searchrss/{query_dash}/',
           'dune part two',
         ).toString(),
-        equals('https://example.org/search/dune-part-two/1/'),
+        equals('https://example.org/searchrss/dune-part-two/'),
+      );
+      expect(
+        CustomSiteService.buildSearchUri('https://example.org', 'ubuntu lts').toString(),
+        equals('https://example.org/feed/?s=ubuntu+lts'),
+      );
+      expect(
+        CustomSiteService.buildSearchUri('https://example.org/feed/', 'ubuntu lts').toString(),
+        equals('https://example.org/feed/?s=ubuntu+lts'),
       );
     });
 
-    test('appends ?q= or &q= when no placeholder is provided', () {
-      expect(
-        CustomSiteService.buildSearchUri('https://example.org/search', 'ubuntu lts').toString(),
-        equals('https://example.org/search?q=ubuntu+lts'),
+    test('builds candidate keyword RSS templates and templatizes pasted concrete feed URLs', () {
+      final fromBare = CustomSiteService.buildCandidateFeedTemplates('mysite.example');
+      expect(fromBare.first, equals('https://mysite.example/feed/?s={query_plus}'));
+      expect(fromBare, contains('https://mysite.example/?feed=rss2&s={query_plus}'));
+      expect(fromBare, contains('https://mysite.example/rss?q={query_plus}'));
+
+      final fromConcrete = CustomSiteService.buildCandidateFeedTemplates(
+        'https://mysite.example/feed/?s=inception',
       );
-      expect(
-        CustomSiteService.buildSearchUri('https://example.org/search?cat=all', 'ubuntu lts')
-            .toString(),
-        equals('https://example.org/search?cat=all&q=ubuntu+lts'),
+      expect(fromConcrete.first, equals('https://mysite.example/feed/?s={query_plus}'));
+
+      final fromExplicit = CustomSiteService.buildCandidateFeedTemplates(
+        'https://mysite.example/custom-rss?term={query}',
       );
+      expect(fromExplicit, equals(['https://mysite.example/custom-rss?term={query}']));
     });
 
     test('rejects invalid or non-HTTP(S) schemes', () {
       expect(CustomSiteService.buildSearchUri('javascript:alert(1)', 'test'), isNull);
       expect(CustomSiteService.buildSearchUri('ftp://example.org/{query}', 'test'), isNull);
       expect(CustomSiteService.buildSearchUri('', 'test'), isNull);
+      expect(CustomSiteService.buildCandidateFeedTemplates('javascript:alert(1)'), isEmpty);
+      expect(CustomSiteService.buildCandidateFeedTemplates('ftp://example.org'), isEmpty);
     });
   });
 
-  group('CustomSiteService HTML / CSS / 2-step / RSS / JSON extraction', () {
+  group('CustomSiteService Keyword RSS discovery & extraction', () {
     const hash1 = '0123456789ABCDEF0123456789ABCDEF01234567';
     const hash2 = 'FEDCBA9876543210FEDCBA9876543210FEDCBA98';
 
-    test('smart auto-extracts torrents from standard HTML table without CSS selectors', () async {
-      const html = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/torrent/1">Ubuntu.24.04.LTS.Desktop.amd64.iso</a></td>
-            <td><a href="magnet:?xt=urn:btih:$hash1&dn=Ubuntu">Magnet</a></td>
-            <td>5.7 GB</td>
-            <td class="seeders">412</td>
-          </tr>
-          <tr>
-            <td><a href="/torrent/2">Big.Buck.Bunny.2008.1080p.FRENCH.BluRay</a></td>
-            <td><a href="/download/bunny.torrent">DL</a></td>
-            <td>1.25 Go</td>
-            <td>88</td>
-          </tr>
-        </table>
-      </body></html>
+    test('auto-discovers /feed/?s={query_plus} from bare site URL and parses direct XML torrents',
+        () async {
+      const rss = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+        <channel>
+          <title>MonTrackerRSS - Torrents FR</title>
+          <item>
+            <title>Debian.12.7.0.amd64.netinst.iso</title>
+            <link>https://rss.example/dl/debian.torrent</link>
+            <pubDate>Thu, 14 Nov 2024 18:00:00 -0000</pubDate>
+            <enclosure url="https://rss.example/dl/debian.torrent" length="660602880" type="application/x-bittorrent" />
+            <media:thumbnail url="https://rss.example/img/debian.jpg" />
+            <description>Seeders: 512 | Hash: $hash1</description>
+          </item>
+        </channel>
+      </rss>
       ''';
-
-      const cfg = CustomSiteConfig(
-        id: 'auto_1',
-        name: 'AutoTracker',
-        searchUrlTemplate: 'https://tracker.example/search?q={query}',
-      );
-
-      final results = await service.extractFromResponse(
-        config: cfg,
-        pageUri: Uri.parse('https://tracker.example/search?q=ubuntu'),
-        body: html,
-        contentType: 'text/html',
-      );
-
-      expect(results.length, equals(2));
-      expect(results[0].indexer, equals('AutoTracker'));
-      expect(results[0].title, equals('Ubuntu.24.04.LTS.Desktop.amd64.iso'));
-      expect(results[0].infoHash, equals(hash1));
-      expect(results[0].seeders, equals(412));
-      expect(results[0].sizeBytes, greaterThan(5 * 1024 * 1024 * 1024));
-
-      expect(results[1].title, equals('Big.Buck.Bunny.2008.1080p.FRENCH.BluRay'));
-      expect(results[1].torrentUrl, equals('https://tracker.example/download/bunny.torrent'));
-      expect(results[1].detectedLanguages, contains('FR'));
-      expect(results[1].seeders, equals(88));
-    });
-
-    test('supports explicit Cardigann-style CSS selectors', () async {
-      const html = '''
-      <html><body>
-        <div class="listing">
-          <div class="card-row">
-            <span class="release-name">Linux.Mint.22.Cinnamon.64bit</span>
-            <a class="mag-btn" href="magnet:?xt=urn:btih:$hash2">M</a>
-            <span class="sz">2.8 GB</span>
-            <span class="sd">195</span>
-          </div>
-        </div>
-      </body></html>
-      ''';
-
-      const cfg = CustomSiteConfig(
-        id: 'css_1',
-        name: 'CssTracker',
-        searchUrlTemplate: 'https://css.example/s?q={query}',
-        rowSelector: 'div.card-row',
-        titleSelector: '.release-name',
-        linkSelector: 'a.mag-btn',
-        sizeSelector: '.sz',
-        seedersSelector: '.sd',
-      );
-
-      final results = await service.extractFromResponse(
-        config: cfg,
-        pageUri: Uri.parse('https://css.example/s?q=mint'),
-        body: html,
-        contentType: 'text/html',
-      );
-
-      expect(results.length, equals(1));
-      expect(results.first.title, equals('Linux.Mint.22.Cinnamon.64bit'));
-      expect(results.first.infoHash, equals(hash2));
-      expect(results.first.seeders, equals(195));
-      expect(results.first.sizeBytes, greaterThan(2 * 1024 * 1024 * 1024));
-    });
-
-    test('supports 2-step detail page extraction when followDetailPages is true', () async {
-      const listingHtml = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/torrent/detail-42.html">Severance.S02E01.1080p.MULTI.WEB-DL</a></td>
-            <td>1.8 GB</td>
-            <td class="seeds">340</td>
-          </tr>
-        </table>
-      </body></html>
-      ''';
-
-      const detailHtml = '''
-      <html><body>
-        <h1>Severance.S02E01.1080p.MULTI.WEB-DL</h1>
-        <a href="magnet:?xt=urn:btih:$hash1&dn=Severance">Download Magnet</a>
-        <a href="/files/severance.torrent">Direct .torrent</a>
-      </body></html>
-      ''';
-
-      const cfg = CustomSiteConfig(
-        id: 'two_step',
-        name: 'TwoStepSite',
-        searchUrlTemplate: 'https://twostep.example/search?q={query}',
-        followDetailPages: true,
-      );
 
       final visited = <Uri>[];
-      final results = await service.extractFromResponse(
-        config: cfg,
-        pageUri: Uri.parse('https://twostep.example/search?q=severance'),
-        body: listingHtml,
-        contentType: 'text/html',
-        detailFetcher: (uri) async {
+      final res = await service.testRssSite(
+        rawUrlOrTemplate: 'rss.example',
+        testQuery: 'debian',
+        pageFetcher: (uri) async {
           visited.add(uri);
-          return detailHtml;
+          if (uri.toString() == 'https://rss.example/feed/?s=debian') {
+            return (statusCode: 200, body: rss, contentType: 'application/rss+xml');
+          }
+          return (statusCode: 404, body: 'Not found', contentType: 'text/html');
         },
       );
 
-      expect(visited, equals([Uri.parse('https://twostep.example/torrent/detail-42.html')]));
-      expect(results.length, equals(1));
-      expect(results.first.title, equals('Severance.S02E01.1080p.MULTI.WEB-DL'));
-      expect(results.first.infoHash, equals(hash1));
-      expect(results.first.torrentUrl, equals('https://twostep.example/files/severance.torrent'));
-      expect(results.first.seeders, equals(340));
+      expect(res.error, isNull);
+      expect(visited.first.toString(), equals('https://rss.example/feed/?s=debian'));
+      expect(res.resolvedFeedTemplate, equals('https://rss.example/feed/?s={query_plus}'));
+      expect(res.detectedSiteName, equals('MonTrackerRSS'));
+      expect(res.rssItemCount, equals(1));
+      expect(res.results.length, equals(1));
+      expect(res.results.first.title, equals('Debian.12.7.0.amd64.netinst.iso'));
+      expect(res.results.first.torrentUrl, equals('https://rss.example/dl/debian.torrent'));
+      expect(res.results.first.infoHash, equals(hash1));
+      expect(res.results.first.seeders, equals(512));
+      expect(res.results.first.thumbnailUrl, equals('https://rss.example/img/debian.jpg'));
+      expect(
+        ReleaseParser.formatPublishedDate(res.results.first.publishedAt),
+        equals('2024-11-14'),
+      );
     });
 
-    test('auto-detects RSS XML feeds', () async {
-      const rss = '''
+    test('automatically follows same-host article <link> page when RSS XML omits magnet/.torrent',
+        () async {
+      const wpFeed = '''
       <?xml version="1.0" encoding="UTF-8"?>
       <rss version="2.0"><channel>
+        <title>CineRSS</title>
         <item>
-          <title>Debian.12.7.0.amd64.netinst.iso</title>
-          <link>https://rss.example/dl/debian.torrent</link>
-          <enclosure url="https://rss.example/dl/debian.torrent" length="660602880" type="application/x-bittorrent" />
-          <description>Seeders: 512 | Hash: $hash1</description>
+          <title>Severance.S02E01.1080p.MULTI.WEB-DL</title>
+          <link>https://cinerss.example/post/severance-s02e01/</link>
+          <pubDate>2025-02-01T12:00:00Z</pubDate>
+          <description>Episode 1 disponible (1.8 GB).</description>
         </item>
       </channel></rss>
       ''';
 
-      const cfg = CustomSiteConfig(
-        id: 'rss_1',
-        name: 'RssFeed',
-        searchUrlTemplate: 'https://rss.example/rss?q={query}',
-      );
-
-      final results = await service.extractFromResponse(
-        config: cfg,
-        pageUri: Uri.parse('https://rss.example/rss?q=debian'),
-        body: rss,
-        contentType: 'application/rss+xml',
-      );
-
-      expect(results.length, equals(1));
-      expect(results.first.title, equals('Debian.12.7.0.amd64.netinst.iso'));
-      expect(results.first.torrentUrl, equals('https://rss.example/dl/debian.torrent'));
-      expect(results.first.infoHash, equals(hash1));
-      expect(results.first.seeders, equals(512));
-    });
-
-    test('auto-detects JSON search endpoints', () async {
-      const jsonBody = '''
-      {
-        "results": [
-          {
-            "title": "Blender.Open.Movie.4K.HDR",
-            "info_hash": "$hash2",
-            "size_bytes": 4294967296,
-            "seeders": 77,
-            "leechers": 9
-          }
-        ]
-      }
+      const articleHtml = '''
+      <html>
+        <head><meta property="og:image" content="https://cinerss.example/posters/severance.jpg" /></head>
+        <body>
+          <h1>Severance.S02E01.1080p.MULTI.WEB-DL</h1>
+          <a href="magnet:?xt=urn:btih:$hash2&dn=Severance">Magnet</a>
+          <a href="/files/severance.torrent">Torrent</a>
+        </body>
+      </html>
       ''';
 
-      const cfg = CustomSiteConfig(
-        id: 'json_1',
-        name: 'JsonApi',
-        searchUrlTemplate: 'https://api.example/search?q={query}',
+      final visited = <String>[];
+      final res = await service.testRssSite(
+        rawUrlOrTemplate: 'https://cinerss.example/feed/?s={query_plus}',
+        testQuery: 'severance',
+        probeAlternatives: false,
+        pageFetcher: (uri) async {
+          visited.add(uri.toString());
+          if (uri.path.startsWith('/feed/')) {
+            return (statusCode: 200, body: wpFeed, contentType: 'application/rss+xml');
+          }
+          if (uri.path == '/post/severance-s02e01/') {
+            return (statusCode: 200, body: articleHtml, contentType: 'text/html');
+          }
+          return (statusCode: 404, body: '', contentType: 'text/html');
+        },
       );
 
-      final results = await service.extractFromResponse(
-        config: cfg,
-        pageUri: Uri.parse('https://api.example/search?q=blender'),
-        body: jsonBody,
-        contentType: 'application/json',
+      expect(res.error, isNull);
+      expect(visited, contains('https://cinerss.example/post/severance-s02e01/'));
+      expect(res.results.length, equals(1));
+      expect(res.results.first.title, equals('Severance.S02E01.1080p.MULTI.WEB-DL'));
+      expect(res.results.first.infoHash, equals(hash2));
+      expect(res.results.first.torrentUrl, equals('https://cinerss.example/files/severance.torrent'));
+      expect(res.results.first.thumbnailUrl, equals('https://cinerss.example/posters/severance.jpg'));
+      expect(res.results.first.detectedLanguages, contains('MULTI'));
+    });
+
+    test('parses Atom <entry> feeds and filters static /rss.xml feeds by keyword', () async {
+      const atomXml = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>OpenAtom</title>
+        <entry>
+          <title>Blender.Open.Movie.4K.HDR</title>
+          <link href="magnet:?xt=urn:btih:$hash1&amp;dn=Blender" />
+          <published>2025-05-10T10:00:00Z</published>
+          <summary>Size: 4.2 GB | Seeders: 77</summary>
+        </entry>
+        <entry>
+          <title>Unrelated.Audio.Archive</title>
+          <link href="magnet:?xt=urn:btih:$hash2&amp;dn=Audio" />
+          <summary>Size: 200 MB</summary>
+        </entry>
+      </feed>
+      ''';
+
+      final parsed = await service.parseRssFeed(
+        siteName: 'OpenAtom',
+        feedUri: Uri.parse('https://atom.example/rss.xml'),
+        xmlBody: atomXml,
+        filterKeyword: 'blender movie',
       );
 
-      expect(results.length, equals(1));
-      expect(results.first.title, equals('Blender.Open.Movie.4K.HDR'));
-      expect(results.first.infoHash, equals(hash2));
-      expect(results.first.seeders, equals(77));
-      expect(results.first.leechers, equals(9));
-      expect(results.first.magnetUrl, contains(hash2));
+      expect(parsed.rssItemCount, equals(2));
+      expect(parsed.results.length, equals(1));
+      expect(parsed.results.first.title, equals('Blender.Open.Movie.4K.HDR'));
+      expect(parsed.results.first.infoHash, equals(hash1));
+      expect(parsed.results.first.seeders, equals(77));
+    });
+
+    test('reports HTTP 403 anti-bot block cleanly without bypassing', () async {
+      final res = await service.testRssSite(
+        rawUrlOrTemplate: 'https://blocked.example/feed/?s={query}',
+        testQuery: 'ubuntu',
+        probeAlternatives: false,
+        pageFetcher: (_) async => (statusCode: 403, body: 'Forbidden', contentType: 'text/html'),
+      );
+
+      expect(res.results, isEmpty);
+      expect(res.httpStatus, equals(403));
+      expect(res.error, contains('403'));
     });
   });
 
   group('CustomSiteConfig JSON import/export & LocalStorageService persistence', () {
-    test('round-trips JSON export/import and persists in LocalStorageService', () async {
+    test('round-trips JSON export/import, tolerates legacy fields, and persists in LocalStorageService',
+        () async {
       final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_custom_');
       addTearDown(() {
         if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
@@ -274,21 +236,32 @@ void main() {
 
       const original = [
         CustomSiteConfig(
-          id: 'site_1',
-          name: 'OpenIndex',
-          searchUrlTemplate: 'https://open.example/search?q={query}',
-          followDetailPages: true,
-          rowSelector: 'tr.item',
-          titleSelector: 'td.title a',
+          id: 'rss_1',
+          name: 'OpenRss',
+          searchUrlTemplate: 'https://open.example/feed/?s={query_plus}',
         ),
       ];
 
       final exported = CustomSiteConfig.encodeListJson(original);
       final imported = CustomSiteConfig.decodeListJson(exported);
       expect(imported.length, equals(1));
-      expect(imported.first.name, equals('OpenIndex'));
-      expect(imported.first.followDetailPages, isTrue);
-      expect(imported.first.rowSelector, equals('tr.item'));
+      expect(imported.first.name, equals('OpenRss'));
+      expect(
+        imported.first.searchUrlTemplate,
+        equals('https://open.example/feed/?s={query_plus}'),
+      );
+
+      // Verify legacy v2.2 JSON with removed CSS/2-step fields still deserializes cleanly
+      final legacyLoaded = CustomSiteConfig.fromJson({
+        'id': 'legacy_1',
+        'name': 'LegacySite',
+        'searchUrlTemplate': 'https://legacy.example/feed/?s={query}',
+        'followDetailPages': true,
+        'maxPages': 3,
+        'rowSelector': 'tr.item',
+      });
+      expect(legacyLoaded.name, equals('LegacySite'));
+      expect(legacyLoaded.searchUrlTemplate, equals('https://legacy.example/feed/?s={query}'));
 
       final storage = LocalStorageService(overrideDirectory: tmpDir);
       await storage.load();
@@ -300,8 +273,7 @@ void main() {
       await reloaded.load();
       expect(reloaded.settings.enableSubsPlease, isFalse);
       expect(reloaded.settings.customSites.length, equals(1));
-      expect(reloaded.settings.customSites.first.name, equals('OpenIndex'));
-      expect(reloaded.settings.customSites.first.followDetailPages, isTrue);
+      expect(reloaded.settings.customSites.first.name, equals('OpenRss'));
     });
   });
 
@@ -339,224 +311,6 @@ void main() {
       );
       expect(ReleaseParser.parsePublishedDate(''), isNull);
       expect(ReleaseParser.parsePublishedDate(null), isNull);
-    });
-  });
-
-  group('Multi-page pagination & automatic site analyzer', () {
-    const hashA = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-    const hashB = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
-    const hashC = 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
-
-    test('expands {page} and {page0} placeholders in buildSearchUri', () {
-      expect(
-        CustomSiteService.buildSearchUri(
-          'https://example.org/search/{query}/{page}/',
-          'ubuntu',
-          page: 3,
-        ).toString(),
-        equals('https://example.org/search/ubuntu/3/'),
-      );
-      expect(
-        CustomSiteService.buildSearchUri(
-          'https://example.org/s?q={query}&p={page0}',
-          'ubuntu',
-          page: 2,
-        ).toString(),
-        equals('https://example.org/s?q=ubuntu&p=1'),
-      );
-    });
-
-    test('detects next page links via rel="next", text label, and custom CSS selector', () {
-      const cfg = CustomSiteConfig(
-        id: 'p1',
-        name: 'Site',
-        searchUrlTemplate: 'https://site.example/search?q={query}',
-      );
-      final base = Uri.parse('https://site.example/search?q=ubuntu');
-
-      expect(
-        CustomSiteService.findNextPageUri(
-          cfg,
-          base,
-          '<html><body><a rel="next" href="/search?q=ubuntu&page=2">Next</a></body></html>',
-          currentPage: 1,
-        ).toString(),
-        equals('https://site.example/search?q=ubuntu&page=2'),
-      );
-      expect(
-        CustomSiteService.findNextPageUri(
-          cfg,
-          base,
-          '<html><body><div class="pager"><a href="/search?q=ubuntu&page=2">Suivant »</a></div></body></html>',
-          currentPage: 1,
-        ).toString(),
-        equals('https://site.example/search?q=ubuntu&page=2'),
-      );
-      expect(
-        CustomSiteService.findNextPageUri(
-          cfg.copyWith(nextPageSelector: 'a.go-next'),
-          base,
-          '<html><body><a class="go-next" href="/p/2">More</a></body></html>',
-          currentPage: 1,
-        ).toString(),
-        equals('https://site.example/p/2'),
-      );
-    });
-
-    test('crawls multiple pages and deduplicates results across pages', () async {
-      const page1Html = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/t/1">Ubuntu.Page1.ISO</a></td>
-            <td><a href="magnet:?xt=urn:btih:$hashA">M</a></td>
-            <td><time datetime="2025-11-15">2025-11-15</time></td>
-            <td>2.0 GB</td>
-            <td class="seeders">100</td>
-          </tr>
-        </table>
-        <a rel="next" href="/search?q=ubuntu&page=2">Next</a>
-      </body></html>
-      ''';
-      const page2Html = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/t/1">Ubuntu.Page1.ISO</a></td>
-            <td><a href="magnet:?xt=urn:btih:$hashA">M</a></td>
-            <td>2.0 GB</td>
-            <td class="seeders">100</td>
-          </tr>
-          <tr>
-            <td><a href="/t/2">Ubuntu.Page2.ISO</a></td>
-            <td><a href="magnet:?xt=urn:btih:$hashB">M</a></td>
-            <td>3.1 GB</td>
-            <td class="seeders">55</td>
-          </tr>
-        </table>
-        <a rel="next" href="/search?q=ubuntu&page=3">Next</a>
-      </body></html>
-      ''';
-      const page3Html = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/t/3">Ubuntu.Page3.ISO</a></td>
-            <td><a href="magnet:?xt=urn:btih:$hashC">M</a></td>
-            <td>1.5 GB</td>
-            <td class="seeders">20</td>
-          </tr>
-        </table>
-      </body></html>
-      ''';
-
-      const cfg = CustomSiteConfig(
-        id: 'mp',
-        name: 'MultiPageSite',
-        searchUrlTemplate: 'https://multi.example/search?q={query}',
-        maxPages: 3,
-      );
-
-      final visited = <String>[];
-      final res = await service.testSite(
-        cfg,
-        testQuery: 'ubuntu',
-        pageFetcher: (uri) async {
-          visited.add(uri.toString());
-          if (uri.queryParameters['page'] == '2') {
-            return (statusCode: 200, body: page2Html, contentType: 'text/html');
-          }
-          if (uri.queryParameters['page'] == '3') {
-            return (statusCode: 200, body: page3Html, contentType: 'text/html');
-          }
-          return (statusCode: 200, body: page1Html, contentType: 'text/html');
-        },
-      );
-
-      expect(res.error, isNull);
-      expect(res.pagesFetched, equals(3));
-      expect(res.nextPageDetected, isTrue);
-      expect(visited.length, equals(3));
-      expect(res.results.length, equals(3));
-      expect(res.results[0].publishedAt, equals('2025-11-15'));
-      expect(res.results.map((r) => r.infoHash), containsAll([hashA, hashB, hashC]));
-    });
-
-    test('discoverSearchTemplateFromHtml finds search <form> and preserves hidden params', () {
-      const homeHtml = '''
-      <html>
-        <head><title>OpenMirror - Free Torrents</title></head>
-        <body>
-          <form action="/find" method="get">
-            <input type="hidden" name="cat" value="all" />
-            <input type="search" name="s" placeholder="Search torrents..." />
-          </form>
-        </body>
-      </html>
-      ''';
-
-      final res = CustomSiteService.discoverSearchTemplateFromHtml(
-        Uri.parse('https://openmirror.example/'),
-        homeHtml,
-      );
-      expect(res.siteName, equals('OpenMirror'));
-      expect(res.template, equals('https://openmirror.example/find?cat=all&s={query}'));
-    });
-
-    test('analyzeWebsite auto-detects search form, 2-step detail magnet, and pagination', () async {
-      const homeHtml = '''
-      <html>
-        <head><title>DeepIndex</title></head>
-        <body>
-          <form action="/search" method="get">
-            <input type="text" name="q" placeholder="Search..." />
-          </form>
-        </body>
-      </html>
-      ''';
-      const searchHtml = '''
-      <html><body>
-        <table>
-          <tr>
-            <td><a href="/torrent/ubuntu-24.html">Ubuntu.24.04.LTS</a></td>
-            <td>4.2 GB</td>
-            <td class="seeds">220</td>
-          </tr>
-        </table>
-        <a rel="next" href="/search?q=ubuntu&page=2">Next</a>
-      </body></html>
-      ''';
-      const detailHtml = '''
-      <html><body>
-        <h1>Ubuntu.24.04.LTS</h1>
-        <a href="magnet:?xt=urn:btih:$hashA&dn=Ubuntu">Magnet</a>
-      </body></html>
-      ''';
-
-      final analysis = await service.analyzeWebsite(
-        'deepindex.example',
-        sampleQuery: 'ubuntu',
-        pageFetcher: (uri) async {
-          if (uri.path == '/search') {
-            return (statusCode: 200, body: searchHtml, contentType: 'text/html');
-          }
-          return (statusCode: 200, body: homeHtml, contentType: 'text/html');
-        },
-        detailFetcher: (uri) async => detailHtml,
-      );
-
-      expect(analysis.error, isNull);
-      expect(analysis.detectedFormat, equals('HTML'));
-      expect(analysis.sampleCount, equals(1));
-      expect(analysis.usedTwoStep, isTrue);
-      expect(analysis.hasPagination, isTrue);
-      expect(analysis.suggestedConfig?.name, equals('DeepIndex'));
-      expect(
-        analysis.suggestedConfig?.searchUrlTemplate,
-        equals('https://deepindex.example/search?q={query}'),
-      );
-      expect(analysis.suggestedConfig?.followDetailPages, isTrue);
-      expect(analysis.suggestedConfig?.maxPages, equals(3));
     });
   });
 
