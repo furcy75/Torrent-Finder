@@ -26,7 +26,7 @@ class SearchSummary {
 /// Full-catalog parallel on-device torrent search aggregator (pure HTTP — zero ads, zero JS).
 ///
 /// Searches the ENTIRE catalog (Movies, Series, Anime, Music, Books, Software, Games, etc.)
-/// across 11 built-in sources + optional Torznab (Jackett/Prowlarr) + user Custom Websites:
+/// across 11 built-in sources + user Keyword RSS Feeds:
 /// 1. Knaben (Multi-tracker JSON API: 1337x, TPB, TGx, RuTracker, YTS, EZTV, LimeTorrents, Nyaa...)
 /// 2. APIBay (Full-catalog JSON API — real NFO via `t.php`)
 /// 3. TorrentCSV (Full-catalog open-source JSON API)
@@ -38,8 +38,7 @@ class SearchSummary {
 /// 9. SolidTorrents (Multi-mirror full-catalog JSON API)
 /// 10. LimeTorrents (Multi-mirror RSS XML — direct `.torrent`)
 /// 11. Internet Archive (Full-catalog BitTorrent items + `.torrent` / `.nfo`)
-/// + Optional Torznab (Jackett / Prowlarr — full catalog)
-/// + Optional Custom Websites (generic HTML/CSS/RSS/JSON/2-step extractor)
+/// + Keyword RSS Feeds (`feed/?s={query_plus}`, pure HTTP)
 class IndexersService {
   static const Duration _timeout = Duration(seconds: 12);
   static const Map<String, String> _headers = {
@@ -138,11 +137,6 @@ class IndexersService {
     if (settings.enableArchiveOrg) {
       queriedNames.add('Internet Archive');
       tasks.add(_safeRun('Internet Archive', () => _searchArchiveOrg(queries, effectiveLangs)));
-    }
-    for (final tz in settings.torznabIndexers.where((c) => c.enabled)) {
-      final label = 'Torznab: ${tz.name}';
-      queriedNames.add(label);
-      tasks.add(_safeRun(label, () => _searchTorznab(tz, queries, effectiveLangs)));
     }
     for (final site in settings.customSites.where((s) => s.enabled)) {
       queriedNames.add(site.name);
@@ -1092,100 +1086,6 @@ class IndexersService {
           publishedAt: (publicDate != null && publicDate.isNotEmpty) ? publicDate : docYear,
         ),
       );
-    }
-    return out;
-  }
-
-  // 12. Optional Torznab XML (Jackett / Prowlarr — full catalog, no category lock!)
-  Future<List<TorrentResult>> _searchTorznab(
-    TorznabConfig config,
-    List<String> queries,
-    Set<LanguageFilter> languages,
-  ) async {
-    final out = <TorrentResult>[];
-    final seen = <String>{};
-
-    for (final q in queries.take(3)) {
-      final base = Uri.tryParse(config.baseUrl);
-      if (base == null) continue;
-      final uri = base.replace(queryParameters: {
-        ...base.queryParameters,
-        't': 'search',
-        'q': q,
-        if (config.apiKey.isNotEmpty) 'apikey': config.apiKey,
-      });
-
-      final resp = await http.get(uri, headers: _headers).timeout(_timeout);
-      if (resp.statusCode != 200) continue;
-
-      final doc = XmlDocument.parse(resp.body);
-      var idx = 0;
-      for (final item in doc.findAllElements('item').take(60)) {
-        idx++;
-        final title = item.getElement('title')?.innerText.trim() ?? '';
-        if (title.isEmpty) continue;
-
-        final description = item.getElement('description')?.innerText.trim();
-        final link = item.getElement('link')?.innerText.trim();
-        final enc = item.getElement('enclosure');
-        final rawLink = (link != null && link.isNotEmpty) ? link : enc?.getAttribute('url');
-
-        final sizeBytes = int.tryParse(
-              item.getElement('size')?.innerText.trim() ?? enc?.getAttribute('length') ?? '0',
-            ) ??
-            0;
-
-        final attrs = <String, String>{};
-        for (final attr in item.findElements('attr', namespace: '*')) {
-          final k = attr.getAttribute('name')?.toLowerCase();
-          final v = attr.getAttribute('value');
-          if (k != null && v != null) attrs[k] = v;
-        }
-
-        final seeders = int.tryParse(attrs['seeders'] ?? '0') ?? 0;
-        final peers = int.tryParse(attrs['peers'] ?? '0') ?? 0;
-        final leechers = peers >= seeders ? peers - seeders : peers;
-        final infoHash = attrs['infohash']?.toUpperCase();
-        var magnet = attrs['magneturl'] ??
-            (rawLink != null && rawLink.startsWith('magnet:') ? rawLink : null);
-        if (magnet == null && infoHash != null && infoHash.length == 40) {
-          magnet = buildMagnet(infoHash, title);
-        }
-        final torrentUrl =
-            rawLink != null && (rawLink.startsWith('http://') || rawLink.startsWith('https://'))
-                ? rawLink
-                : null;
-
-        final uid = infoHash ?? '${config.id}-$idx-$title';
-        if (!seen.add(uid)) continue;
-
-        final (quality, tags) = ReleaseParser.parseQuality(title);
-        final langs = ReleaseParser.detectLanguages(title);
-        final (preStatus, preWarn) = ReleaseParser.preScanTitle(title, sizeBytes, seeders);
-
-        out.add(
-          TorrentResult(
-            id: 'tz-${uid.hashCode.abs()}',
-            title: title,
-            quality: quality,
-            qualityTags: tags,
-            sizeBytes: sizeBytes,
-            sizeHuman: ReleaseParser.formatSize(sizeBytes),
-            seeders: seeders,
-            leechers: leechers,
-            detectedLanguages: langs,
-            languageMatch: ReleaseParser.matchesAnyLanguage(langs, languages),
-            indexer: 'Torznab: ${config.name}',
-            nfoText: (description != null && description.isNotEmpty) ? description : null,
-            infoHash: infoHash,
-            torrentUrl: torrentUrl,
-            magnetUrl: magnet,
-            preScanStatus: preStatus,
-            preScanWarnings: preWarn,
-            publishedAt: item.getElement('pubDate')?.innerText.trim(),
-          ),
-        );
-      }
     }
     return out;
   }

@@ -283,3 +283,109 @@ class SeedrFolderContents {
     );
   }
 }
+
+/// An item stored in a Seedr.cc account's Wishlist.
+class SeedrWishlistItem {
+  const SeedrWishlistItem({
+    required this.id,
+    required this.title,
+    this.sizeBytes = 0,
+    this.infoHash,
+    this.magnetUrl,
+  });
+
+  final String id;
+  final String title;
+  final int sizeBytes;
+  final String? infoHash;
+  final String? magnetUrl;
+
+  factory SeedrWishlistItem.fromJson(Map<String, dynamic> json) {
+    final hash = (json['torrent_hash'] ?? json['hash'] ?? '').toString().trim();
+    final magnet = (json['torrent_magnet'] ?? json['magnet'] ?? '').toString().trim();
+    final rawSize = json['size'];
+    final size = rawSize is num ? rawSize.toInt() : int.tryParse('$rawSize') ?? 0;
+    return SeedrWishlistItem(
+      id: (json['id'] ?? '').toString().trim(),
+      title: (json['title'] ?? json['name'] ?? 'Wishlist item').toString().trim(),
+      sizeBytes: size,
+      infoHash: hash.isNotEmpty ? hash.toUpperCase() : null,
+      magnetUrl: magnet.isNotEmpty ? magnet : null,
+    );
+  }
+}
+
+/// A torrent queued locally on device to be sent to Seedr (either manually or
+/// automatically when space & active transfer slots become available).
+class QueuedTorrentItem {
+  const QueuedTorrentItem({
+    required this.id,
+    required this.title,
+    this.sizeBytes = 0,
+    this.magnetUrl,
+    this.sanitizedTorrentBase64,
+    this.fileName,
+    this.targetAccountId,
+    required this.addedAt,
+    this.lastError,
+  });
+
+  final String id;
+  final String title;
+  final int sizeBytes;
+  final String? magnetUrl;
+  final String? sanitizedTorrentBase64;
+  final String? fileName;
+  final String? targetAccountId;
+  final DateTime addedAt;
+  final String? lastError;
+
+  bool get hasPayload =>
+      (magnetUrl != null && magnetUrl!.trim().isNotEmpty) ||
+      (sanitizedTorrentBase64 != null && sanitizedTorrentBase64!.trim().isNotEmpty);
+
+  QueuedTorrentItem copyWith({
+    String? targetAccountId,
+    bool clearTargetAccount = false,
+    String? lastError,
+    bool clearError = false,
+  }) {
+    return QueuedTorrentItem(
+      id: id,
+      title: title,
+      sizeBytes: sizeBytes,
+      magnetUrl: magnetUrl,
+      sanitizedTorrentBase64: sanitizedTorrentBase64,
+      fileName: fileName,
+      targetAccountId: clearTargetAccount ? null : (targetAccountId ?? this.targetAccountId),
+      addedAt: addedAt,
+      lastError: clearError ? null : (lastError ?? this.lastError),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'sizeBytes': sizeBytes,
+        'magnetUrl': magnetUrl,
+        'sanitizedTorrentBase64': sanitizedTorrentBase64,
+        'fileName': fileName,
+        'targetAccountId': targetAccountId,
+        'addedAt': addedAt.toIso8601String(),
+        'lastError': lastError,
+      };
+
+  factory QueuedTorrentItem.fromJson(Map<String, dynamic> json) => QueuedTorrentItem(
+        id: (json['id'] as String? ?? '').trim().isNotEmpty
+            ? (json['id'] as String).trim()
+            : 'q_${DateTime.now().microsecondsSinceEpoch}',
+        title: (json['title'] as String? ?? 'Torrent').trim(),
+        sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+        magnetUrl: (json['magnetUrl'] as String?)?.trim(),
+        sanitizedTorrentBase64: (json['sanitizedTorrentBase64'] as String?)?.trim(),
+        fileName: (json['fileName'] as String?)?.trim(),
+        targetAccountId: (json['targetAccountId'] as String?)?.trim(),
+        addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
+        lastError: (json['lastError'] as String?)?.trim(),
+      );
+}

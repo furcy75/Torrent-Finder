@@ -26,7 +26,7 @@ class NfoService {
   };
 
   Future<NfoDetails> fetchDetails(TorrentResult torrent) async {
-    // 1. Pre-populated technical details (e.g. from YTS or Torznab description)
+    // 1. Pre-populated technical details (e.g. from YTS or RSS description)
     if (torrent.nfoText != null && torrent.nfoText!.trim().isNotEmpty) {
       // For YTS, enrich with full movie_details if sourceId is present
       if (torrent.indexer == 'YTS' && torrent.sourceId != null) {

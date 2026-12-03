@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
+import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
 import 'package:safetorrent/sandbox/bencode.dart';
@@ -11,6 +12,7 @@ import 'package:safetorrent/sandbox/sandbox_worker.dart';
 import 'package:safetorrent/services/custom_site_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
+import 'package:safetorrent/services/seedr_service.dart';
 import 'package:safetorrent/services/thumbnail_service.dart';
 
 void main() {
@@ -576,6 +578,143 @@ void main() {
       final tooBigRes = await SandboxWorker.inspectLocalBytes(oversized);
       expect(tooBigRes.report.status, equals(SafetyStatus.blocked));
       expect(tooBigRes.report.safeToDownload, isFalse);
+    });
+  });
+
+  group('Multi-format RSS testing, Torrent Queue & Seedr Wishlist (v2.6.0)', () {
+    const hash1 = '0123456789ABCDEF0123456789ABCDEF01234567';
+
+    test('applyPresetToSite applies RSS search suffixes cleanly to site URLs', () {
+      expect(
+        CustomSiteService.applyPresetToSite('https://test', '/feed/?s={query_plus}'),
+        equals('https://test/feed/?s={query_plus}'),
+      );
+      expect(
+        CustomSiteService.applyPresetToSite('test.example/old?q={query}', '/?feed=rss2&s={query_plus}'),
+        equals('https://test.example/?feed=rss2&s={query_plus}'),
+      );
+      expect(CustomSiteService.applyPresetToSite('ftp://bad.example', '/feed/?s={query_plus}'), isNull);
+    });
+
+    test('testMultipleRssFormats probes multiple RSS patterns and ranks working formats first',
+        () async {
+      const rssHit = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel>
+        <title>TestSite</title>
+        <item>
+          <title>Ubuntu.24.04.LTS.iso</title>
+          <link>magnet:?xt=urn:btih:$hash1&amp;dn=Ubuntu</link>
+        </item>
+      </channel></rss>
+      ''';
+      const rssEmpty = '''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel><title>TestSite</title></channel></rss>
+      ''';
+
+      final attempts = await service.testMultipleRssFormats(
+        rawSiteOrTemplate: 'https://test.example',
+        testQuery: 'ubuntu lts',
+        pageFetcher: (uri) async {
+          if (uri.toString() == 'https://test.example/feed/?s=ubuntu+lts') {
+            return (statusCode: 200, body: rssHit, contentType: 'application/rss+xml');
+          }
+          if (uri.path == '/rss.xml') {
+            return (statusCode: 200, body: rssEmpty, contentType: 'application/rss+xml');
+          }
+          return (statusCode: 404, body: 'Not found', contentType: 'text/html');
+        },
+      );
+
+      expect(attempts.length, equals(CustomSiteService.rssSearchPresets.length));
+      expect(attempts.first.template, equals('https://test.example/feed/?s={query_plus}'));
+      expect(attempts.first.isValidRss, isTrue);
+      expect(attempts.first.torrentCount, equals(1));
+      expect(attempts.first.detectedSiteName, equals('TestSite'));
+      expect(attempts[1].template, equals('https://test.example/rss.xml'));
+      expect(attempts[1].isValidRss, isTrue);
+      expect(attempts[1].torrentCount, equals(0));
+    });
+
+    test('persists LocalStorageService torrentQueue, reordering, deduplication & autoProcessQueue',
+        () async {
+      final tmpDir = Directory.systemTemp.createTempSync('torrent_seeder_queue_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+
+      final storage = LocalStorageService(overrideDirectory: tmpDir);
+      await storage.load();
+
+      final q1 = QueuedTorrentItem(
+        id: 'q1',
+        title: 'Dune.2024.1080p',
+        sizeBytes: 2 * 1024 * 1024 * 1024,
+        magnetUrl: 'magnet:?xt=urn:btih:$hash1&dn=Dune',
+        targetAccountId: 'acc_1',
+        addedAt: DateTime.utc(2026, 12, 3, 12, 0),
+      );
+      final q2 = QueuedTorrentItem(
+        id: 'q2',
+        title: 'Severance.S02E01.1080p',
+        sizeBytes: 1024 * 1024 * 1024,
+        magnetUrl: 'magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&dn=Sev',
+        targetAccountId: 'acc_1',
+        addedAt: DateTime.utc(2026, 12, 3, 12, 5),
+      );
+
+      expect(await storage.enqueueTorrent(q1), isTrue);
+      expect(await storage.enqueueTorrent(q1), isFalse); // duplicate rejected
+      expect(await storage.enqueueTorrent(q2), isTrue);
+      await storage.moveQueuedTorrent(1, 0);
+      await storage.updateQueuedTorrentError('q2', 'Seedr: not_enough_space');
+      await storage.setAutoProcessQueue(false);
+
+      final reloaded = LocalStorageService(overrideDirectory: tmpDir);
+      await reloaded.load();
+      expect(reloaded.autoProcessQueue, isFalse);
+      expect(reloaded.torrentQueue.length, equals(2));
+      expect(reloaded.torrentQueue.first.id, equals('q2'));
+      expect(reloaded.torrentQueue.first.lastError, equals('Seedr: not_enough_space'));
+
+      await reloaded.removeQueuedTorrent('q2');
+      expect(reloaded.torrentQueue.length, equals(1));
+      expect(reloaded.torrentQueue.first.id, equals('q1'));
+    });
+
+    test('parses Seedr Wishlist items from get_settings JSON and tolerates legacy torznab JSON', () {
+      final parsed = SeedrService.parseWishlistFromSettingsJson({
+        'result': true,
+        'account': {
+          'username': 'demo',
+          'wishlist': [
+            {
+              'id': 9876,
+              'title': 'Inception.2010.1080p.MULTI',
+              'size': 3200000000,
+              'torrent_hash': hash1.toLowerCase(),
+              'torrent_magnet': 'magnet:?xt=urn:btih:$hash1&dn=Inception',
+            },
+          ],
+        },
+      });
+
+      expect(parsed.length, equals(1));
+      expect(parsed.first.id, equals('9876'));
+      expect(parsed.first.title, equals('Inception.2010.1080p.MULTI'));
+      expect(parsed.first.sizeBytes, equals(3200000000));
+      expect(parsed.first.infoHash, equals(hash1));
+      expect(parsed.first.magnetUrl, contains(hash1));
+
+      // Verify old settings JSON containing removed torznabIndexers still loads cleanly
+      final settings = AppSettings.fromJson({
+        'torznabIndexers': [
+          {'id': '1', 'name': 'Jackett', 'baseUrl': 'http://localhost:9117'},
+        ],
+        'defaultSortMode': 'seeders',
+      });
+      expect(settings.defaultSortMode, equals('seeders'));
     });
   });
 }

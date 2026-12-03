@@ -20,6 +20,8 @@ class LocalStorageService {
   List<WatchlistItem> watchlist = [];
   List<SeedrSession> seedrAccounts = [];
   String? activeSeedrAccountId;
+  List<QueuedTorrentItem> torrentQueue = [];
+  bool autoProcessQueue = true;
   bool isLoaded = false;
 
   SeedrSession? get activeSeedrAccount {
@@ -87,6 +89,14 @@ class LocalStorageService {
           !seedrAccounts.any((a) => a.id == activeSeedrAccountId)) {
         activeSeedrAccountId = seedrAccounts.first.id;
       }
+      if (decoded['torrentQueue'] is List) {
+        torrentQueue = (decoded['torrentQueue'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(QueuedTorrentItem.fromJson)
+            .where((q) => q.hasPayload)
+            .toList();
+      }
+      autoProcessQueue = decoded['autoProcessQueue'] as bool? ?? true;
     } catch (_) {
       // Fall back cleanly to defaults if file is empty or unreadable
     } finally {
@@ -101,6 +111,8 @@ class LocalStorageService {
       'watchlist': watchlist.map((e) => e.toJson()).toList(),
       'seedrAccounts': seedrAccounts.map((e) => e.toJson()).toList(),
       'activeSeedrAccountId': activeSeedrAccountId,
+      'torrentQueue': torrentQueue.map((e) => e.toJson()).toList(),
+      'autoProcessQueue': autoProcessQueue,
     };
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(jsonEncode(payload));
@@ -174,6 +186,60 @@ class LocalStorageService {
 
   Future<void> deleteWatchlistItem(String id) async {
     watchlist.removeWhere((e) => e.id == id);
+    await _save();
+  }
+
+  Future<bool> enqueueTorrent(QueuedTorrentItem item) async {
+    if (!item.hasPayload) return false;
+    final magLow = item.magnetUrl?.toLowerCase();
+    final duplicate = torrentQueue.any((q) {
+      if (magLow != null && magLow.isNotEmpty && q.magnetUrl?.toLowerCase() == magLow) {
+        return true;
+      }
+      return q.title.toLowerCase() == item.title.toLowerCase() &&
+          q.targetAccountId == item.targetAccountId;
+    });
+    if (duplicate) return false;
+    torrentQueue.add(item);
+    await _save();
+    return true;
+  }
+
+  Future<void> removeQueuedTorrent(String id) async {
+    torrentQueue.removeWhere((e) => e.id == id);
+    await _save();
+  }
+
+  Future<void> moveQueuedTorrent(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 ||
+        oldIndex >= torrentQueue.length ||
+        newIndex < 0 ||
+        newIndex >= torrentQueue.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final item = torrentQueue.removeAt(oldIndex);
+    torrentQueue.insert(newIndex, item);
+    await _save();
+  }
+
+  Future<void> updateQueuedTorrentError(String id, String? error) async {
+    final idx = torrentQueue.indexWhere((e) => e.id == id);
+    if (idx != -1) {
+      torrentQueue[idx] = error == null
+          ? torrentQueue[idx].copyWith(clearError: true)
+          : torrentQueue[idx].copyWith(lastError: error);
+      await _save();
+    }
+  }
+
+  Future<void> clearTorrentQueue() async {
+    torrentQueue.clear();
+    await _save();
+  }
+
+  Future<void> setAutoProcessQueue(bool enabled) async {
+    autoProcessQueue = enabled;
     await _save();
   }
 }

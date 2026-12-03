@@ -286,6 +286,10 @@ class SeedrService {
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
         return data['title']?.toString() ?? 'OK';
       }
+      final resultStr = result?.toString().toLowerCase() ?? '';
+      if (resultStr.contains('added_to_wishlist')) {
+        return '⭐ Added to Seedr Wishlist ($resultStr)';
+      }
       final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Seedr error';
       throw SeedrApiException(_translateSeedrError(err));
     });
@@ -319,8 +323,123 @@ class SeedrService {
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
         return data['title']?.toString() ?? 'OK';
       }
+      final resultStr = result?.toString().toLowerCase() ?? '';
+      if (resultStr.contains('added_to_wishlist')) {
+        return '⭐ Added to Seedr Wishlist ($resultStr)';
+      }
       final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Seedr error';
       throw SeedrApiException(_translateSeedrError(err));
+    });
+  }
+
+  /// Sends a locally queued torrent item (magnet or sanitized `.torrent` bytes)
+  /// to Seedr on the specified (or active) account.
+  Future<String> sendQueuedItem(
+    QueuedTorrentItem item, {
+    SeedrSession? account,
+  }) async {
+    final target = account ??
+        (item.targetAccountId != null ? storage.seedrAccountById(item.targetAccountId!) : null) ??
+        storage.activeSeedrAccount;
+    if (item.sanitizedTorrentBase64 != null && item.sanitizedTorrentBase64!.isNotEmpty) {
+      final bytes = base64Decode(item.sanitizedTorrentBase64!);
+      return addTorrentBytes(
+        Uint8List.fromList(bytes),
+        item.fileName ?? '${item.title}.torrent',
+        account: target,
+      );
+    }
+    if (item.magnetUrl != null && item.magnetUrl!.isNotEmpty) {
+      return addMagnet(item.magnetUrl!, account: target);
+    }
+    throw SeedrApiException('Queued torrent has no magnet or .torrent payload.');
+  }
+
+  // -------------------------------------------------------------------
+  // Seedr Wishlist Management
+  // -------------------------------------------------------------------
+  static List<SeedrWishlistItem> parseWishlistFromSettingsJson(Map<String, dynamic> data) {
+    final acct = data['account'];
+    final rawList = (acct is Map<String, dynamic> ? acct['wishlist'] : null) ?? data['wishlist'];
+    if (rawList is! List) return const [];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(SeedrWishlistItem.fromJson)
+        .where((w) => w.id.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<SeedrWishlistItem>> fetchWishlist({SeedrSession? account}) async {
+    final target = _requireAccount(account);
+    return _withAutoRefresh(target, (token, _) async {
+      final uri = buildResourceUri(accessToken: token, func: 'get_settings');
+      final resp = await http.get(uri, headers: _headers).timeout(_timeout);
+      final data = _checkAuthAndParse(resp);
+      return parseWishlistFromSettingsJson(data);
+    });
+  }
+
+  /// Starts downloading a Seedr Wishlist item onto the Seedr account.
+  Future<String> startWishlistItem(
+    String wishlistId, {
+    SeedrSession? account,
+    String folderId = '0',
+  }) async {
+    final target = _requireAccount(account);
+    return _withAutoRefresh(target, (token, _) async {
+      final uri = buildResourceUri(accessToken: token, func: 'add_torrent');
+      final resp = await http
+          .post(
+            uri,
+            headers: _headers,
+            body: {
+              'wishlist_id': wishlistId,
+              'folder_id': folderId,
+            },
+          )
+          .timeout(_timeout);
+      final data = _checkAuthAndParse(resp);
+      final result = data['result'];
+      if (result == true || result == 'true' || data['user_torrent_id'] != null) {
+        return data['title']?.toString() ?? 'OK';
+      }
+      final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Seedr error';
+      throw SeedrApiException(_translateSeedrError(err));
+    });
+  }
+
+  /// Removes an item from the Seedr account's Wishlist.
+  Future<void> removeWishlistItem(
+    String wishlistId, {
+    SeedrSession? account,
+  }) async {
+    final target = _requireAccount(account);
+    await _withAutoRefresh(target, (token, _) async {
+      final uri = buildResourceUri(accessToken: token, func: 'remove_wishlist');
+      final resp = await http
+          .post(
+            uri,
+            headers: _headers,
+            body: {'id': wishlistId},
+          )
+          .timeout(_timeout);
+      final data = _checkAuthAndParse(resp);
+      final res = data['result'];
+      if (res == true || res == 'true') return;
+
+      // Fallback to generic delete endpoint if remove_wishlist did not succeed
+      final delUri = buildResourceUri(accessToken: token, func: 'delete');
+      final deleteArr = jsonEncode([
+        {'type': 'wishlist', 'id': int.tryParse(wishlistId) ?? wishlistId},
+      ]);
+      final delResp = await http
+          .post(
+            delUri,
+            headers: _headers,
+            body: {'delete_arr': deleteArr},
+          )
+          .timeout(_timeout);
+      _checkAuthAndParse(delResp);
     });
   }
 

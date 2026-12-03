@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/safety_report.dart';
+import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/sandbox/bencode.dart';
 import 'package:safetorrent/sandbox/sandbox_worker.dart';
@@ -203,18 +205,11 @@ class _SandboxDialogState extends State<SandboxDialog> {
       return;
     }
 
-    final allowedLocal = <String>{};
-    for (final tz in widget.settings.torznabIndexers.where((e) => e.enabled)) {
-      final host = Uri.tryParse(tz.baseUrl)?.host.toLowerCase();
-      if (host != null && host.isNotEmpty) allowedLocal.add(host);
-    }
-
     final res = await SandboxWorker.fetchAndSanitize(
       torrentUrl: widget.torrent.torrentUrl,
       infoHash: widget.torrent.infoHash,
       strictVideoOnly: widget.settings.strictVideoOnly,
       blockArchives: widget.settings.blockArchives,
-      allowedLocalHosts: allowedLocal,
     );
     if (mounted) {
       setState(() => _result = res);
@@ -274,13 +269,35 @@ class _SandboxDialogState extends State<SandboxDialog> {
     if (storage == null || storage.seedrAccounts.isEmpty) return;
     final l10n = AppL10n.of(context);
 
-    final chosen = await SeedrPickerDialog.show(
+    final effectiveSize = totalSizeBytes > 0 ? totalSizeBytes : widget.torrent.sizeBytes;
+    final choice = await SeedrPickerDialog.show(
       context,
       storage: storage,
       torrentTitle: rawName,
-      torrentSizeBytes: totalSizeBytes > 0 ? totalSizeBytes : widget.torrent.sizeBytes,
+      torrentSizeBytes: effectiveSize,
     );
-    if (chosen == null || !mounted) return;
+    if (choice == null || !mounted) return;
+    final chosen = choice.account;
+
+    if (choice.enqueue) {
+      await storage.enqueueTorrent(
+        QueuedTorrentItem(
+          id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+          title: rawName,
+          sizeBytes: effectiveSize,
+          sanitizedTorrentBase64: base64Encode(bytes),
+          fileName: _safeFileName(rawName),
+          targetAccountId: chosen.id,
+          addedAt: DateTime.now(),
+        ),
+      );
+      if (!mounted) return;
+      setState(
+        () => _savedMessage = l10n.t('queue_added_snack', {'title': rawName}),
+      );
+      widget.onSentToSeedr?.call();
+      return;
+    }
 
     setState(() => _sendingSeedr = true);
     try {

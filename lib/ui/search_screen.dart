@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
+import 'package:safetorrent/models/seedr_models.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
 import 'package:safetorrent/services/allocine_service.dart';
@@ -582,13 +583,35 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    final chosen = await SeedrPickerDialog.show(
+    final choice = await SeedrPickerDialog.show(
       context,
       storage: widget.storage,
       torrentTitle: item.title,
       torrentSizeBytes: item.sizeBytes,
     );
-    if (chosen == null || !mounted) return;
+    if (choice == null || !mounted) return;
+    final chosen = choice.account;
+
+    if (choice.enqueue) {
+      final added = await widget.storage.enqueueTorrent(
+        QueuedTorrentItem(
+          id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+          title: item.title,
+          sizeBytes: item.sizeBytes,
+          magnetUrl: magnet,
+          targetAccountId: chosen.id,
+          addedAt: DateTime.now(),
+        ),
+      );
+      widget.onDataChanged();
+      if (!mounted) return;
+      _showSnack(
+        added
+            ? l10n.t('queue_added_snack', {'title': item.title})
+            : l10n.t('queue_already_exists'),
+      );
+      return;
+    }
 
     try {
       _showSnack(l10n.t('sending_to_seedr', {'account': chosen.displayName}));
@@ -607,6 +630,33 @@ class _SearchScreenState extends State<SearchScreen> {
     } catch (e) {
       _showSnack('$e');
     }
+  }
+
+  Future<void> _queueForSeedr(TorrentResult item) async {
+    final l10n = AppL10n.of(context);
+    final magnet = item.magnetUrl;
+    if (magnet == null || magnet.isEmpty) {
+      _showSnack(l10n.t('use_sandbox_for_seedr'));
+      return;
+    }
+    final activeAcc = widget.storage.activeSeedrAccount;
+    final added = await widget.storage.enqueueTorrent(
+      QueuedTorrentItem(
+        id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+        title: item.title,
+        sizeBytes: item.sizeBytes,
+        magnetUrl: magnet,
+        targetAccountId: activeAcc?.id,
+        addedAt: DateTime.now(),
+      ),
+    );
+    widget.onDataChanged();
+    if (!mounted) return;
+    _showSnack(
+      added
+          ? l10n.t('queue_added_snack', {'title': item.title})
+          : l10n.t('queue_already_exists'),
+    );
   }
 
   Future<void> _openNfo(TorrentResult item) async {
@@ -1851,6 +1901,12 @@ class _SearchScreenState extends State<SearchScreen> {
                           onPressed: isBlocked ? null : () => _sendToSeedr(item),
                           icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                           label: Text(l10n.t('send_to_seedr')),
+                        ),
+                      if (item.magnetUrl != null)
+                        OutlinedButton.icon(
+                          onPressed: isBlocked ? null : () => _queueForSeedr(item),
+                          icon: const Icon(Icons.playlist_add, size: 18),
+                          label: Text(l10n.t('queue_add_btn')),
                         ),
                       OutlinedButton.icon(
                         onPressed: () => _openNfo(item),

@@ -67,8 +67,10 @@ Grab the latest ready-to-use binaries from [**GitHub Releases**](https://github.
 - **Language Flags in Results**: whenever languages (`FR`, `EN`, `ES`, `DE`, `NL`, `IT`, `MULTI`...) are present in torrent metadata, crisp vector country flags are displayed directly on each result card.
 - **Plain-text NFO / Details Viewer**: displays NFO/MediaInfo safely in monospace text with zero HTML/JS execution.
 
-### ☁️ Live Seedr.cc Integration (One or More Accounts & Discreet Alerts)
-- **One or More Seedr Accounts**: sign in with **Email & Password** (only the OAuth token is saved locally — passwords are never stored).
+### ☁️ Live Seedr.cc Integration (Queue, Wishlist, Multi-Account & Discreet Alerts)
+- **One or More Seedr Accounts**: sign in with **Email & Password** (compatible with Android Bitwarden Autofill; only the OAuth token is saved locally — passwords are never stored).
+- **Local Torrent Queue & Auto-Start**: queue torrents directly from Search results, the Sandbox, or the Seedr account picker; reorder, trigger manually, or let **Auto-start** automatically dispatch the next queued torrent as soon as a transfer finishes.
+- **Seedr Wishlist Manager**: view your Seedr account's Wishlist live, start downloading any wishlisted item in one tap, copy it into the local queue, or remove it cleanly.
 - **Quota & Active Transfer Picker**: before sending a Magnet link or sanitized `.torrent` file, **Torrent Seeder** checks each account's live free space and indicates whether a **download is currently in progress**, letting you **manually choose** which account to use.
 - **Discreet 2-Second Download Notification**: displays a clean 2-second floating notification (**"File downloaded"**, no modal popup and zero file details) as soon as a Seedr transfer finishes.
 - **Live Account Management**: switch accounts, view storage quota, monitor active transfers, browse folders/files, open direct HTTPS downloads, download folder ZIPs, copy direct URLs (VLC), and delete items in one tap.
@@ -95,12 +97,11 @@ flowchart LR
 
 ---
 
-## 🔎 11 Built-in Full-Catalog Indexers + Keyword RSS Feeds + Torznab
+## 🔎 11 Built-in Full-Catalog Indexers + Keyword RSS Feeds
 
 All sources search the **entire catalog** (Movies, TV Series, Anime, Music, Books, Software, Games...) and can be toggled individually in **⚙️ Settings**:
 - **11 Built-in Indexers**: **Knaben** (multi-tracker: 1337x, TPB, TGx, RuTracker, Nyaa...), **APIBay** (with full NFO), **TorrentCSV**, **YTS** (multi-mirror), **EZTV**, **BitSearch**, **Nyaa**, **SubsPlease**, **SolidTorrents**, **LimeTorrents**, **Internet Archive**.
-- **📡 Keyword RSS Feeds (`feed/?s={query}`)**: enter any website address (or an RSS URL directly) in **⚙️ Settings** and click **Test RSS** to auto-detect `/feed/?s={query}` (and common RSS/Atom search endpoints), validate the feed live with a test keyword, and automatically extract `magnet:` / `.torrent` links (directly from XML or from each item's article page) — pure HTTP, zero browser, zero ads, with **JSON Import / Export**.
-- **🔌 Optional Torznab**: connect **Jackett** or **Prowlarr** (full catalog).
+- **📡 Keyword RSS Feeds (`feed/?s={query_plus}`)**: enter any website address (or an RSS URL directly) in **⚙️ Settings**, pick a clickable RSS format preset, or click **Test all formats** to probe `/feed/?s={query_plus}`, `/?feed=rss2&s={query_plus}`, `/rss?q={query_plus}`, and other common endpoints in parallel — pure HTTP, zero browser, zero ads, with **JSON Import / Export**.
 
 ---
 

@@ -8,6 +8,40 @@ import 'package:xml/xml.dart';
 typedef HttpPageResponse = ({int statusCode, String body, String contentType});
 typedef HttpPageFetcher = Future<HttpPageResponse> Function(Uri uri);
 
+class RssSearchPreset {
+  const RssSearchPreset({
+    required this.label,
+    required this.pathSuffix,
+  });
+
+  final String label;
+  final String pathSuffix;
+}
+
+class RssProbeAttempt {
+  const RssProbeAttempt({
+    required this.template,
+    required this.testedUri,
+    this.httpStatus,
+    this.isValidRss = false,
+    this.rssItemCount = 0,
+    this.torrentCount = 0,
+    this.detectedSiteName,
+    this.previewTitles = const [],
+    this.error,
+  });
+
+  final String template;
+  final Uri testedUri;
+  final int? httpStatus;
+  final bool isValidRss;
+  final int rssItemCount;
+  final int torrentCount;
+  final String? detectedSiteName;
+  final List<String> previewTitles;
+  final String? error;
+}
+
 class RssTestResult {
   const RssTestResult({
     required this.results,
@@ -117,8 +151,46 @@ class CustomSiteService {
     return uri;
   }
 
+  static const List<RssSearchPreset> rssSearchPresets = [
+    RssSearchPreset(label: 'feed/?s={query_plus}', pathSuffix: '/feed/?s={query_plus}'),
+    RssSearchPreset(label: 'feed/?s={query}', pathSuffix: '/feed/?s={query}'),
+    RssSearchPreset(label: 'feed/?s={query_dash}', pathSuffix: '/feed/?s={query_dash}'),
+    RssSearchPreset(label: '?feed=rss2&s={query_plus}', pathSuffix: '/?feed=rss2&s={query_plus}'),
+    RssSearchPreset(label: 'search/{query}/feed/rss2/', pathSuffix: '/search/{query}/feed/rss2/'),
+    RssSearchPreset(label: 'rss?q={query_plus}', pathSuffix: '/rss?q={query_plus}'),
+    RssSearchPreset(label: '?page=rss&q={query_plus}', pathSuffix: '/?page=rss&q={query_plus}'),
+    RssSearchPreset(label: 'searchrss/{query}/', pathSuffix: '/searchrss/{query}/'),
+    RssSearchPreset(label: 'rss.xml', pathSuffix: '/rss.xml'),
+  ];
+
+  /// Applies an RSS [pathSuffix] preset (e.g. `/feed/?s={query_plus}`) to the
+  /// host/origin of [rawSiteOrTemplate]. Returns `null` if the URL is invalid.
+  static String? applyPresetToSite(String rawSiteOrTemplate, String pathSuffix) {
+    var clean = rawSiteOrTemplate.trim();
+    if (clean.isEmpty) return null;
+    if (_explicitSchemeRe.hasMatch(clean)) {
+      if (!clean.startsWith('http://') && !clean.startsWith('https://')) return null;
+    } else {
+      clean = 'https://$clean';
+    }
+    final sanitizedForParse = clean
+        .replaceAll('{query_plus}', 'test')
+        .replaceAll('{query_dash}', 'test')
+        .replaceAll('{query}', 'test');
+    final uri = Uri.tryParse(sanitizedForParse);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+      return null;
+    }
+    final origin = '${uri.scheme}://${uri.authority}';
+    final normSuffix = pathSuffix.startsWith('/') ? pathSuffix : '/$pathSuffix';
+    return '$origin$normSuffix';
+  }
+
   /// Generates candidate keyword RSS templates for a site URL or partial template.
-  static List<String> buildCandidateFeedTemplates(String rawInput) {
+  static List<String> buildCandidateFeedTemplates(
+    String rawInput, {
+    bool includeAllPresets = false,
+  }) {
     var clean = rawInput.trim();
     if (clean.isEmpty) return const [];
     if (_explicitSchemeRe.hasMatch(clean)) {
@@ -129,27 +201,33 @@ class CustomSiteService {
       clean = 'https://$clean';
     }
 
-    // If the user already typed a placeholder, test that exact template first.
-    if (clean.contains('{query}') ||
-        clean.contains('{query_plus}') ||
-        clean.contains('{query_dash}')) {
-      return [clean];
-    }
-
-    final uri = Uri.tryParse(clean);
-    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
-      return const [];
-    }
-
     final candidates = <String>[];
     final seen = <String>{};
     void addCand(String t) {
       if (seen.add(t.toLowerCase())) candidates.add(t);
     }
 
+    final hasPlaceholder = clean.contains('{query}') ||
+        clean.contains('{query_plus}') ||
+        clean.contains('{query_dash}');
+
+    if (hasPlaceholder) {
+      addCand(clean);
+      if (!includeAllPresets) return candidates;
+    }
+
+    final sanitizedForParse = clean
+        .replaceAll('{query_plus}', 'test')
+        .replaceAll('{query_dash}', 'test')
+        .replaceAll('{query}', 'test');
+    final uri = Uri.tryParse(sanitizedForParse);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+      return candidates;
+    }
+
     // If the user pasted a concrete search RSS URL like `https://site/feed/?s=dune`, templatize it!
     const searchParams = {'s', 'q', 'search', 'query', 'k', 'keyword'};
-    if (uri.queryParameters.isNotEmpty) {
+    if (!hasPlaceholder && uri.queryParameters.isNotEmpty) {
       for (final entry in uri.queryParameters.entries) {
         if (searchParams.contains(entry.key.toLowerCase())) {
           final baseNoQ = uri.replace(queryParameters: {}).toString().replaceAll(RegExp(r'\?$'), '');
@@ -165,7 +243,8 @@ class CustomSiteService {
     }
 
     final lowPath = uri.path.toLowerCase();
-    if (lowPath.contains('feed') || lowPath.contains('rss') || lowPath.endsWith('.xml')) {
+    if (!hasPlaceholder &&
+        (lowPath.contains('feed') || lowPath.contains('rss') || lowPath.endsWith('.xml'))) {
       final noTrail = clean.replaceAll(RegExp(r'[?&]$'), '');
       final sep = noTrail.contains('?') ? '&' : '?';
       addCand('$noTrail${sep}s={query_plus}');
@@ -173,16 +252,122 @@ class CustomSiteService {
     }
 
     final origin = '${uri.scheme}://${uri.authority}';
-    // Most common keyword RSS patterns (WordPress `feed/?s=` first!)
-    addCand('$origin/feed/?s={query_plus}');
-    addCand('$origin/?feed=rss2&s={query_plus}');
-    addCand('$origin/search/{query}/feed/rss2/');
-    addCand('$origin/rss?q={query_plus}');
-    addCand('$origin/?page=rss&q={query_plus}');
-    addCand('$origin/searchrss/{query}/');
-    addCand('$origin/rss.xml');
+    for (final preset in rssSearchPresets) {
+      addCand('$origin${preset.pathSuffix}');
+    }
 
     return candidates;
+  }
+
+  /// Tests multiple RSS search URL formats (e.g. `/feed/?s={query_plus}`,
+  /// `/?feed=rss2&s={query_plus}`, `/rss?q={query_plus}`, etc.) on the same site
+  /// in parallel and returns a per-format diagnostic list sorted with working
+  /// feeds first.
+  Future<List<RssProbeAttempt>> testMultipleRssFormats({
+    required String rawSiteOrTemplate,
+    String siteName = '',
+    String testQuery = 'ubuntu',
+    List<String>? customTemplates,
+    HttpPageFetcher? pageFetcher,
+  }) async {
+    final cleanQuery = testQuery.trim().isNotEmpty ? testQuery.trim() : 'ubuntu';
+    final templates = (customTemplates != null && customTemplates.isNotEmpty)
+        ? customTemplates
+        : buildCandidateFeedTemplates(rawSiteOrTemplate, includeAllPresets: true);
+    if (templates.isEmpty) return const [];
+
+    final fetcher = pageFetcher ?? _defaultPageFetcher;
+
+    final attempts = await Future.wait(
+      templates.map((template) async {
+        final uri = buildSearchUri(template, cleanQuery);
+        if (uri == null) {
+          return RssProbeAttempt(
+            template: template,
+            testedUri: Uri.parse('about:blank'),
+            error: 'Invalid URL',
+          );
+        }
+
+        HttpPageResponse resp;
+        try {
+          resp = await fetcher(uri);
+        } catch (e) {
+          return RssProbeAttempt(
+            template: template,
+            testedUri: uri,
+            error: '$e',
+          );
+        }
+
+        if (resp.statusCode == 403 || resp.statusCode == 503) {
+          return RssProbeAttempt(
+            template: template,
+            testedUri: uri,
+            httpStatus: resp.statusCode,
+            error: 'HTTP ${resp.statusCode} (blocked / anti-bot)',
+          );
+        }
+        if (resp.statusCode >= 400) {
+          return RssProbeAttempt(
+            template: template,
+            testedUri: uri,
+            httpStatus: resp.statusCode,
+            error: 'HTTP ${resp.statusCode}',
+          );
+        }
+
+        if (!_looksLikeRssOrAtom(resp.body, resp.contentType)) {
+          return RssProbeAttempt(
+            template: template,
+            testedUri: uri,
+            httpStatus: resp.statusCode,
+            error: 'Not RSS/Atom XML',
+          );
+        }
+
+        final effectiveName = siteName.trim().isNotEmpty
+            ? siteName.trim()
+            : (_extractFeedTitle(resp.body) ?? _humanizeHost(uri.host));
+        final isStaticFeed = !template.contains('{query}') &&
+            !template.contains('{query_plus}') &&
+            !template.contains('{query_dash}');
+
+        final parsed = await parseRssFeed(
+          siteName: effectiveName,
+          feedUri: uri,
+          xmlBody: resp.body,
+          filterKeyword: isStaticFeed ? cleanQuery : null,
+          articleFetcher: fetcher,
+        );
+
+        return RssProbeAttempt(
+          template: template,
+          testedUri: uri,
+          httpStatus: resp.statusCode,
+          isValidRss: true,
+          rssItemCount: parsed.rssItemCount,
+          torrentCount: parsed.results.length,
+          detectedSiteName: effectiveName,
+          previewTitles: parsed.results.take(2).map((r) => r.title).toList(),
+        );
+      }),
+    );
+
+    attempts.sort((a, b) {
+      int score(RssProbeAttempt x) {
+        if (x.isValidRss && x.torrentCount > 0) return 0;
+        if (x.isValidRss && x.rssItemCount > 0) return 1;
+        if (x.isValidRss) return 2;
+        return 3;
+      }
+
+      final cmp = score(a).compareTo(score(b));
+      if (cmp != 0) return cmp;
+      if (a.torrentCount != b.torrentCount) return b.torrentCount.compareTo(a.torrentCount);
+      return b.rssItemCount.compareTo(a.rssItemCount);
+    });
+    return attempts;
   }
 
   Future<HttpPageResponse> _defaultPageFetcher(Uri uri) async {

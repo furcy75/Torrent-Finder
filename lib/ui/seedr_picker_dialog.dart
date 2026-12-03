@@ -5,9 +5,22 @@ import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
 import 'package:safetorrent/services/seedr_service.dart';
 
+/// User choice returned by [SeedrPickerDialog]: target Seedr account and
+/// whether to send immediately (`enqueue: false`) or add to the local queue
+/// (`enqueue: true`).
+class SeedrPickerChoice {
+  const SeedrPickerChoice({
+    required this.account,
+    this.enqueue = false,
+  });
+
+  final SeedrSession account;
+  final bool enqueue;
+}
+
 /// Displays all connected Seedr accounts with their live available quota and
 /// whether a file is currently downloading, and lets the user manually choose
-/// which account should receive the torrent.
+/// which account should receive the torrent (immediately or via queue).
 class SeedrPickerDialog extends StatefulWidget {
   const SeedrPickerDialog({
     super.key,
@@ -20,13 +33,13 @@ class SeedrPickerDialog extends StatefulWidget {
   final String torrentTitle;
   final int torrentSizeBytes;
 
-  static Future<SeedrSession?> show(
+  static Future<SeedrPickerChoice?> show(
     BuildContext context, {
     required LocalStorageService storage,
     required String torrentTitle,
     required int torrentSizeBytes,
   }) {
-    return showDialog<SeedrSession>(
+    return showDialog<SeedrPickerChoice>(
       context: context,
       builder: (_) => SeedrPickerDialog(
         storage: storage,
@@ -156,6 +169,15 @@ class _SeedrPickerDialogState extends State<SeedrPickerDialog> {
         ),
       ),
       actions: [
+        if (_quotas.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () {
+              final target = widget.storage.activeSeedrAccount ?? _quotas.first.account;
+              Navigator.of(context).pop(SeedrPickerChoice(account: target, enqueue: true));
+            },
+            icon: const Icon(Icons.playlist_add, size: 17),
+            label: Text(l10n.t('queue_add_btn')),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.t('cancel')),
@@ -210,7 +232,7 @@ class _SeedrPickerDialogState extends State<SeedrPickerDialog> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).pop(q.account),
+        onTap: () => Navigator.of(context).pop(SeedrPickerChoice(account: q.account)),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -239,8 +261,15 @@ class _SeedrPickerDialogState extends State<SeedrPickerDialog> {
                       ],
                     ),
                   ),
+                  IconButton(
+                    tooltip: l10n.t('queue_add_btn'),
+                    onPressed: () => Navigator.of(context)
+                        .pop(SeedrPickerChoice(account: q.account, enqueue: true)),
+                    icon: const Icon(Icons.playlist_add, size: 20, color: Color(0xFF38BDF8)),
+                  ),
                   FilledButton.tonalIcon(
-                    onPressed: () => Navigator.of(context).pop(q.account),
+                    onPressed: () =>
+                        Navigator.of(context).pop(SeedrPickerChoice(account: q.account)),
                     icon: const Icon(Icons.send_outlined, size: 15),
                     label: Text(l10n.t('send')),
                   ),

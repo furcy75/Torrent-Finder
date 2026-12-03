@@ -1,39 +1,7 @@
 import 'dart:convert';
 
-class TorznabConfig {
-  const TorznabConfig({
-    required this.id,
-    required this.name,
-    required this.baseUrl,
-    this.apiKey = '',
-    this.enabled = true,
-  });
-
-  final String id;
-  final String name;
-  final String baseUrl;
-  final String apiKey;
-  final bool enabled;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'baseUrl': baseUrl,
-        'apiKey': apiKey,
-        'enabled': enabled,
-      };
-
-  factory TorznabConfig.fromJson(Map<String, dynamic> json) => TorznabConfig(
-        id: json['id'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        baseUrl: json['baseUrl'] as String? ?? '',
-        apiKey: json['apiKey'] as String? ?? '',
-        enabled: json['enabled'] as bool? ?? true,
-      );
-}
-
 /// User-defined RSS/Atom feed search source with keyword placeholder
-/// (e.g. `https://example.org/feed/?s={query}` or bare site URL auto-probed).
+/// (e.g. `https://example.org/feed/?s={query_plus}` or bare site URL auto-probed).
 ///
 /// 100% on-device pure HTTP (zero browser, zero JS, zero ads).
 class CustomSiteConfig {
@@ -219,7 +187,6 @@ class AppSettings {
     this.enableSubsPlease = true,
     this.enableLimeTorrents = true,
     this.enableArchiveOrg = true,
-    this.torznabIndexers = const [],
     this.customSites = const [],
   });
 
@@ -246,7 +213,6 @@ class AppSettings {
   final bool enableSubsPlease;
   final bool enableLimeTorrents;
   final bool enableArchiveOrg;
-  final List<TorznabConfig> torznabIndexers;
   final List<CustomSiteConfig> customSites;
 
   AppSettings copyWith({
@@ -266,7 +232,6 @@ class AppSettings {
     bool? enableSubsPlease,
     bool? enableLimeTorrents,
     bool? enableArchiveOrg,
-    List<TorznabConfig>? torznabIndexers,
     List<CustomSiteConfig>? customSites,
   }) {
     return AppSettings(
@@ -286,7 +251,6 @@ class AppSettings {
       enableSubsPlease: enableSubsPlease ?? this.enableSubsPlease,
       enableLimeTorrents: enableLimeTorrents ?? this.enableLimeTorrents,
       enableArchiveOrg: enableArchiveOrg ?? this.enableArchiveOrg,
-      torznabIndexers: torznabIndexers ?? this.torznabIndexers,
       customSites: customSites ?? this.customSites,
     );
   }
@@ -308,7 +272,6 @@ class AppSettings {
         'enableSubsPlease': enableSubsPlease,
         'enableLimeTorrents': enableLimeTorrents,
         'enableArchiveOrg': enableArchiveOrg,
-        'torznabIndexers': torznabIndexers.map((e) => e.toJson()).toList(),
         'customSites': customSites.map((e) => e.toJson()).toList(),
       };
 
@@ -333,10 +296,6 @@ class AppSettings {
         enableSubsPlease: json['enableSubsPlease'] as bool? ?? true,
         enableLimeTorrents: json['enableLimeTorrents'] as bool? ?? true,
         enableArchiveOrg: json['enableArchiveOrg'] as bool? ?? true,
-        torznabIndexers: ((json['torznabIndexers'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(TorznabConfig.fromJson)
-            .toList(),
         customSites: ((json['customSites'] as List?) ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(CustomSiteConfig.fromJson)

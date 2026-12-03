@@ -33,20 +33,17 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late AppSettings _draft;
   final _customSiteService = CustomSiteService();
 
-  // Torznab controllers
-  final _tzNameCtrl = TextEditingController();
-  final _tzUrlCtrl = TextEditingController();
-  final _tzKeyCtrl = TextEditingController();
-
   // Keyword RSS feed controllers
   final _rssNameCtrl = TextEditingController();
   final _rssUrlCtrl = TextEditingController();
   final _rssTestQueryCtrl = TextEditingController(text: 'ubuntu');
 
   bool _testingRss = false;
+  bool _testingAllFormats = false;
   String? _rssTestFeedback;
   List<String> _rssTestPreview = const [];
   bool _rssTestIsError = false;
+  List<RssProbeAttempt> _multiProbeResults = const [];
 
   @override
   void initState() {
@@ -56,37 +53,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   @override
   void dispose() {
-    _tzNameCtrl.dispose();
-    _tzUrlCtrl.dispose();
-    _tzKeyCtrl.dispose();
     _rssNameCtrl.dispose();
     _rssUrlCtrl.dispose();
     _rssTestQueryCtrl.dispose();
     super.dispose();
-  }
-
-  void _addTorznab() {
-    final name = _tzNameCtrl.text.trim();
-    final url = _tzUrlCtrl.text.trim();
-    final uri = Uri.tryParse(url);
-    if (name.isEmpty || uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
-      return;
-    }
-    final next = [
-      ..._draft.torznabIndexers,
-      TorznabConfig(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
-        name: name,
-        baseUrl: url,
-        apiKey: _tzKeyCtrl.text.trim(),
-      ),
-    ];
-    setState(() {
-      _draft = _draft.copyWith(torznabIndexers: next);
-      _tzNameCtrl.clear();
-      _tzUrlCtrl.clear();
-      _tzKeyCtrl.clear();
-    });
   }
 
   static String _defaultSiteNameFromUrl(String rawUrl) {
@@ -97,9 +67,22 @@ class _SettingsDialogState extends State<SettingsDialog> {
     return clean[0].toUpperCase() + clean.substring(1);
   }
 
-  void _addRssSite() {
+  void _applyRssPreset(RssSearchPreset preset) {
+    final raw = _rssUrlCtrl.text.trim();
+    final updated = raw.isNotEmpty
+        ? (CustomSiteService.applyPresetToSite(raw, preset.pathSuffix) ??
+            'https://test${preset.pathSuffix}')
+        : 'https://test${preset.pathSuffix}';
+    setState(() {
+      _rssUrlCtrl.text = updated;
+      _rssTestFeedback = null;
+      _rssTestPreview = const [];
+    });
+  }
+
+  void _addRssSite({String? overrideTemplate, String? overrideName}) {
     final l10n = AppL10n.of(context);
-    final rawUrl = _rssUrlCtrl.text.trim();
+    final rawUrl = (overrideTemplate ?? _rssUrlCtrl.text).trim();
     final candidates = CustomSiteService.buildCandidateFeedTemplates(rawUrl);
     if (candidates.isEmpty || CustomSiteService.buildSearchUri(candidates.first, 'test') == null) {
       setState(() {
@@ -110,9 +93,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
       return;
     }
     final template = candidates.first;
-    final name = _rssNameCtrl.text.trim().isNotEmpty
-        ? _rssNameCtrl.text.trim()
-        : _defaultSiteNameFromUrl(template);
+    final preferredName = (overrideName ?? _rssNameCtrl.text).trim();
+    final name = preferredName.isNotEmpty ? preferredName : _defaultSiteNameFromUrl(template);
     if (name.isEmpty) {
       setState(() {
         _rssTestIsError = true;
@@ -133,6 +115,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
       _rssUrlCtrl.clear();
       _rssTestFeedback = null;
       _rssTestPreview = const [];
+      _multiProbeResults = const [];
       _rssTestIsError = false;
     });
   }
@@ -145,6 +128,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         _rssTestIsError = true;
         _rssTestFeedback = l10n.t('custom_site_invalid_url');
         _rssTestPreview = const [];
+        _multiProbeResults = const [];
       });
       return;
     }
@@ -157,6 +141,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
       _testingRss = true;
       _rssTestFeedback = null;
       _rssTestPreview = const [];
+      _multiProbeResults = const [];
       _rssTestIsError = false;
     });
 
@@ -203,6 +188,64 @@ class _SettingsDialogState extends State<SettingsDialog> {
               .take(3)
               .map((r) => '• ${r.title}${r.sizeBytes > 0 ? ' (${r.sizeHuman})' : ''}'),
         ];
+      }
+    });
+  }
+
+  Future<void> _testAllRssFormats() async {
+    final l10n = AppL10n.of(context);
+    final rawUrl = _rssUrlCtrl.text.trim();
+    if (rawUrl.isEmpty ||
+        CustomSiteService.buildCandidateFeedTemplates(rawUrl, includeAllPresets: true).isEmpty) {
+      setState(() {
+        _rssTestIsError = true;
+        _rssTestFeedback = l10n.t('custom_site_invalid_url');
+        _rssTestPreview = const [];
+        _multiProbeResults = const [];
+      });
+      return;
+    }
+
+    final testQuery = _rssTestQueryCtrl.text.trim().isNotEmpty
+        ? _rssTestQueryCtrl.text.trim()
+        : 'ubuntu';
+
+    setState(() {
+      _testingAllFormats = true;
+      _rssTestFeedback = null;
+      _rssTestPreview = const [];
+      _multiProbeResults = const [];
+      _rssTestIsError = false;
+    });
+
+    final attempts = await _customSiteService.testMultipleRssFormats(
+      rawSiteOrTemplate: rawUrl,
+      siteName: _rssNameCtrl.text.trim(),
+      testQuery: testQuery,
+    );
+    if (!mounted) return;
+
+    final validCount = attempts.where((a) => a.isValidRss).length;
+    final withTorrents = attempts.where((a) => a.isValidRss && a.torrentCount > 0).toList();
+    setState(() {
+      _testingAllFormats = false;
+      _multiProbeResults = attempts;
+      if (withTorrents.isNotEmpty) {
+        final best = withTorrents.first;
+        if (_rssNameCtrl.text.trim().isEmpty && (best.detectedSiteName?.isNotEmpty ?? false)) {
+          _rssNameCtrl.text = best.detectedSiteName!;
+        }
+        _rssTestIsError = false;
+        _rssTestFeedback = l10n.t('rss_multi_summary', {
+          'valid': '$validCount',
+          'total': '${attempts.length}',
+        });
+      } else {
+        _rssTestIsError = validCount == 0;
+        _rssTestFeedback = l10n.t('rss_multi_summary', {
+          'valid': '$validCount',
+          'total': '${attempts.length}',
+        });
       }
     });
   }
@@ -586,7 +629,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       IconButton(
                         tooltip: l10n.t('custom_site_test'),
                         icon: const Icon(Icons.rss_feed, size: 19),
-                        onPressed: _testingRss ? null : () => _testRssSite(existing: site),
+                        onPressed: (_testingRss || _testingAllFormats)
+                            ? null
+                            : () => _testRssSite(existing: site),
                       ),
                       IconButton(
                         tooltip: l10n.t('delete'),
@@ -622,10 +667,39 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   isDense: true,
                 ),
               ),
+              const SizedBox(height: 6),
+              Text(
+                l10n.t('rss_presets_label'),
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: CustomSiteService.rssSearchPresets
+                    .map(
+                      (preset) => ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: const Color(0xFF0F172A),
+                        side: const BorderSide(color: Color(0xFF334155)),
+                        label: Text(
+                          preset.label,
+                          style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                        ),
+                        onPressed: () => _applyRssPreset(preset),
+                      ),
+                    )
+                    .toList(),
+              ),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
+                  SizedBox(
+                    width: 170,
                     child: TextField(
                       controller: _rssTestQueryCtrl,
                       decoration: InputDecoration(
@@ -634,10 +708,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     key: const Key('test_rss_site_btn'),
-                    onPressed: _testingRss ? null : () => _testRssSite(),
+                    onPressed: (_testingRss || _testingAllFormats) ? null : () => _testRssSite(),
                     icon: _testingRss
                         ? const SizedBox(
                             width: 14,
@@ -651,10 +724,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           : l10n.t('custom_site_test'),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    key: const Key('test_all_rss_btn'),
+                    onPressed:
+                        (_testingRss || _testingAllFormats) ? null : _testAllRssFormats,
+                    icon: _testingAllFormats
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.radar_outlined, size: 17),
+                    label: Text(
+                      _testingAllFormats
+                          ? l10n.t('rss_testing_all')
+                          : l10n.t('rss_test_all_btn'),
+                    ),
+                  ),
                   FilledButton(
                     key: const Key('add_custom_site_btn'),
-                    onPressed: _addRssSite,
+                    onPressed: () => _addRssSite(),
                     child: Text(l10n.t('add')),
                   ),
                 ],
@@ -703,64 +792,107 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ),
                 ),
               ],
-              const Divider(),
-
-              // 5. Optional Torznab (Jackett / Prowlarr)
-              Text(
-                l10n.t('settings_torznab_section'),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              ..._draft.torznabIndexers.map(
-                (tz) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tz.name),
-                  subtitle: Text(tz.baseUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () {
-                      setState(() {
-                        _draft = _draft.copyWith(
-                          torznabIndexers:
-                              _draft.torznabIndexers.where((e) => e.id != tz.id).toList(),
-                        );
-                      });
-                    },
-                  ),
-                ),
-              ),
-              TextField(
-                controller: _tzNameCtrl,
-                decoration: InputDecoration(
-                  labelText: l10n.t('settings_torznab_name'),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _tzUrlCtrl,
-                decoration: InputDecoration(
-                  labelText: l10n.t('settings_torznab_url'),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _tzKeyCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.t('settings_api_key'),
-                        isDense: true,
+              if (_multiProbeResults.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ..._multiProbeResults.map((a) {
+                  final okWithTorrents = a.isValidRss && a.torrentCount > 0;
+                  final okEmpty = a.isValidRss && a.torrentCount == 0;
+                  final icon = okWithTorrents
+                      ? const Icon(Icons.check_circle, size: 16, color: Color(0xFF22C55E))
+                      : okEmpty
+                          ? const Icon(Icons.info_outline, size: 16, color: Color(0xFFF59E0B))
+                          : const Icon(Icons.cancel_outlined, size: 16, color: Color(0xFF64748B));
+                  final statusLine = a.isValidRss
+                      ? 'HTTP ${a.httpStatus ?? 200} • ${a.rssItemCount} item(s) • ${a.torrentCount} torrent(s)'
+                      : (a.error ?? 'HTTP ${a.httpStatus ?? 0}');
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B1120),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: okWithTorrents
+                            ? const Color(0xFF22C55E)
+                            : okEmpty
+                                ? const Color(0xFF78350F)
+                                : const Color(0xFF1E293B),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(onPressed: _addTorznab, child: Text(l10n.t('add'))),
-                ],
-              ),
+                    child: Row(
+                      children: [
+                        icon,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                a.template,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontFamily: 'monospace',
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                statusLine,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: okWithTorrents
+                                      ? const Color(0xFF86EFAC)
+                                      : okEmpty
+                                          ? const Color(0xFFFDE68A)
+                                          : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (a.isValidRss) ...[
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _rssUrlCtrl.text = a.template;
+                                if (_rssNameCtrl.text.trim().isEmpty &&
+                                    (a.detectedSiteName?.isNotEmpty ?? false)) {
+                                  _rssNameCtrl.text = a.detectedSiteName!;
+                                }
+                              });
+                            },
+                            child: Text(
+                              l10n.t('rss_use_format'),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            onPressed: () => _addRssSite(
+                              overrideTemplate: a.template,
+                              overrideName: _rssNameCtrl.text.trim().isNotEmpty
+                                  ? _rssNameCtrl.text.trim()
+                                  : a.detectedSiteName,
+                            ),
+                            child: Text(
+                              l10n.t('add'),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+              ],
             ],
           ),
         ),

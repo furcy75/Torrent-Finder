@@ -48,8 +48,10 @@ class _SeedrScreenState extends State<SeedrScreen> {
 
   // Live account explorer state
   SeedrFolderContents? _contents;
+  List<SeedrWishlistItem> _wishlist = const [];
   final List<(String id, String name)> _folderStack = [];
   bool _loadingFolder = false;
+  bool _queueBusy = false;
   String? _folderError;
   Timer? _liveTransferTimer;
   int _lastHandledSignal = 0;
@@ -111,6 +113,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
       _showAddAccountForm = false;
       _authError = null;
       _contents = null;
+      _wishlist = const [];
       _folderStack.clear();
       _folderError = null;
     });
@@ -267,11 +270,17 @@ class _SeedrScreenState extends State<SeedrScreen> {
       });
     }
     try {
-      final data = await _seedr.listContents(account: active, folderId: folderId);
+      final results = await Future.wait<dynamic>([
+        _seedr.listContents(account: active, folderId: folderId),
+        _seedr.fetchWishlist(account: active).catchError((_) => const <SeedrWishlistItem>[]),
+      ]);
+      final data = results[0] as SeedrFolderContents;
+      final wishlist = results[1] as List<SeedrWishlistItem>;
       if (!mounted) return;
       setState(() {
         _loadingFolder = false;
         _contents = data;
+        _wishlist = wishlist;
       });
       if (folderId == null || folderId.isEmpty || folderId == '0') {
         widget.onTransfersObserved?.call(
@@ -375,12 +384,161 @@ class _SeedrScreenState extends State<SeedrScreen> {
     }
   }
 
+  Future<void> _sendQueuedNow(QueuedTorrentItem item) async {
+    final l10n = AppL10n.of(context);
+    final target = (item.targetAccountId != null
+            ? widget.storage.seedrAccountById(item.targetAccountId!)
+            : null) ??
+        _seedr.activeAccount;
+    if (target == null) {
+      _showSnack(l10n.t('connect_seedr_first'));
+      return;
+    }
+    setState(() => _queueBusy = true);
+    try {
+      final msg = await _seedr.sendQueuedItem(item, account: target);
+      await widget.storage.removeQueuedTorrent(item.id);
+      widget.onTransferStarted?.call(target.id);
+      widget.onSessionChanged();
+      if (!mounted) return;
+      _showSnack('☁️ ${target.displayName} : $msg');
+      await _loadFolder(folderId: _currentFolderId);
+    } catch (e) {
+      await widget.storage.updateQueuedTorrentError(item.id, '$e');
+      if (mounted) _showSnack('$e');
+    } finally {
+      if (mounted) setState(() => _queueBusy = false);
+    }
+  }
+
+  Future<void> _sendNextInQueue() async {
+    final queue = widget.storage.torrentQueue;
+    if (queue.isEmpty) return;
+    final activeId = _seedr.activeAccount?.id;
+    final idx = queue.indexWhere(
+      (q) => q.targetAccountId == null || q.targetAccountId == activeId,
+    );
+    await _sendQueuedNow(idx != -1 ? queue[idx] : queue.first);
+  }
+
+  Future<void> _removeQueuedItem(QueuedTorrentItem item) async {
+    await widget.storage.removeQueuedTorrent(item.id);
+    widget.onSessionChanged();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _clearQueue() async {
+    final l10n = AppL10n.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => _confirmShortcutWrapper(
+        onConfirm: () => Navigator.pop(ctx, true),
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF111C33),
+          title: Text(l10n.t('queue_clear_title')),
+          content: Text(l10n.t('queue_clear_body')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
+            FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.t('delete')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.storage.clearTorrentQueue();
+    widget.onSessionChanged();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _startWishlistItem(SeedrWishlistItem item) async {
+    final active = _seedr.activeAccount;
+    if (active == null) return;
+    final l10n = AppL10n.of(context);
+    try {
+      final msg = await _seedr.startWishlistItem(item.id, account: active);
+      widget.onTransferStarted?.call(active.id);
+      if (!mounted) return;
+      _showSnack(l10n.t('seedr_wishlist_started', {'title': item.title, 'msg': msg}));
+      await _loadFolder(folderId: _currentFolderId);
+    } catch (e) {
+      _showSnack('$e');
+    }
+  }
+
+  Future<void> _confirmAndRemoveWishlist(SeedrWishlistItem item) async {
+    final active = _seedr.activeAccount;
+    if (active == null) return;
+    final l10n = AppL10n.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => _confirmShortcutWrapper(
+        onConfirm: () => Navigator.pop(ctx, true),
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF111C33),
+          title: Text(l10n.t('seedr_wishlist_remove_title')),
+          content: Text(l10n.t('seedr_wishlist_remove_body', {'title': item.title})),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.t('cancel'))),
+            FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.t('delete')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _seedr.removeWishlistItem(item.id, account: active);
+      if (!mounted) return;
+      _showSnack(l10n.t('seedr_wishlist_removed', {'title': item.title}));
+      await _loadFolder(folderId: _currentFolderId);
+    } catch (e) {
+      _showSnack('$e');
+    }
+  }
+
+  Future<void> _queueWishlistItem(SeedrWishlistItem item) async {
+    final active = _seedr.activeAccount;
+    final l10n = AppL10n.of(context);
+    final magnet = item.magnetUrl ??
+        (item.infoHash != null
+            ? 'magnet:?xt=urn:btih:${item.infoHash}&dn=${Uri.encodeQueryComponent(item.title)}'
+            : null);
+    if (magnet == null) return;
+    final added = await widget.storage.enqueueTorrent(
+      QueuedTorrentItem(
+        id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+        title: item.title,
+        sizeBytes: item.sizeBytes,
+        magnetUrl: magnet,
+        targetAccountId: active?.id,
+        addedAt: DateTime.now(),
+      ),
+    );
+    widget.onSessionChanged();
+    if (!mounted) return;
+    setState(() {});
+    _showSnack(
+      added
+          ? l10n.t('queue_added_snack', {'title': item.title})
+          : l10n.t('queue_already_exists'),
+    );
+  }
+
   Future<void> _promptAddManualMagnet() async {
     final active = _seedr.activeAccount;
     if (active == null) return;
     final l10n = AppL10n.of(context);
     final ctrl = TextEditingController();
-    final magnet = await showDialog<String>(
+    final res = await showDialog<({String magnet, bool enqueue})>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF111C33),
@@ -389,24 +547,49 @@ class _SeedrScreenState extends State<SeedrScreen> {
           controller: ctrl,
           autofocus: true,
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
+          onSubmitted: (_) => Navigator.pop(ctx, (magnet: ctrl.text.trim(), enqueue: false)),
           decoration: const InputDecoration(
             labelText: 'magnet:?xt=urn:btih:...',
           ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.t('cancel'))),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(ctx, (magnet: ctrl.text.trim(), enqueue: true)),
+            icon: const Icon(Icons.playlist_add, size: 16),
+            label: Text(l10n.t('queue_add_btn')),
+          ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            onPressed: () => Navigator.pop(ctx, (magnet: ctrl.text.trim(), enqueue: false)),
             child: Text(l10n.t('send')),
           ),
         ],
       ),
     );
     ctrl.dispose();
-    if (magnet == null || magnet.isEmpty) return;
+    if (res == null || res.magnet.isEmpty) return;
+
+    if (res.enqueue) {
+      final dn = Uri.tryParse(res.magnet)?.queryParameters['dn']?.trim();
+      final title = (dn != null && dn.isNotEmpty) ? dn : 'Magnet';
+      await widget.storage.enqueueTorrent(
+        QueuedTorrentItem(
+          id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+          title: title,
+          magnetUrl: res.magnet,
+          targetAccountId: active.id,
+          addedAt: DateTime.now(),
+        ),
+      );
+      widget.onSessionChanged();
+      if (!mounted) return;
+      setState(() {});
+      _showSnack(l10n.t('queue_added_snack', {'title': title}));
+      return;
+    }
+
     try {
-      final msg = await _seedr.addMagnet(magnet, account: active);
+      final msg = await _seedr.addMagnet(res.magnet, account: active);
       widget.onTransferStarted?.call(active.id);
       _showSnack('☁️ ${active.displayName} : $msg');
       await _loadFolder(folderId: _currentFolderId);
@@ -506,6 +689,10 @@ class _SeedrScreenState extends State<SeedrScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         if (hasExistingAccounts) _buildAccountsBar(l10n),
+        if (widget.storage.torrentQueue.isNotEmpty) ...[
+          _buildQueueSection(l10n),
+          const SizedBox(height: 12),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -764,6 +951,14 @@ class _SeedrScreenState extends State<SeedrScreen> {
 
           const SizedBox(height: 12),
 
+          if (widget.storage.torrentQueue.isNotEmpty) ...[
+            _buildQueueSection(l10n),
+            const SizedBox(height: 12),
+          ],
+
+          _buildWishlistSection(l10n),
+          const SizedBox(height: 12),
+
           if (_folderError != null)
             Card(
               color: const Color(0xFF450A0A),
@@ -976,6 +1171,274 @@ class _SeedrScreenState extends State<SeedrScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildQueueSection(AppL10n l10n) {
+    final queue = widget.storage.torrentQueue;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.playlist_play, color: Color(0xFFF59E0B), size: 20),
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.t('queue_header', {'count': '${queue.length}'}),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l10n.t('queue_auto_label'),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    ),
+                    Switch(
+                      value: widget.storage.autoProcessQueue,
+                      onChanged: (v) async {
+                        await widget.storage.setAutoProcessQueue(v);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _queueBusy ? null : _sendNextInQueue,
+                      icon: _queueBusy
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.play_arrow, size: 17),
+                      label: Text(l10n.t('queue_send_next')),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: l10n.t('queue_clear_title'),
+                      onPressed: _queueBusy ? null : _clearQueue,
+                      icon: const Icon(Icons.delete_sweep_outlined,
+                          size: 19, color: Color(0xFFEF4444)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < queue.length; i++) ...[
+              Builder(
+                builder: (_) {
+                  final item = queue[i];
+                  final targetAcc = item.targetAccountId != null
+                      ? widget.storage.seedrAccountById(item.targetAccountId!)
+                      : null;
+                  final subtitleParts = <String>[
+                    if (item.sizeBytes > 0) ReleaseParser.formatSize(item.sizeBytes),
+                    if (targetAcc != null) targetAcc.displayName,
+                    if (item.sanitizedTorrentBase64 != null) '.torrent',
+                  ];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B1120),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: item.lastError != null
+                            ? const Color(0xFF78350F)
+                            : const Color(0xFF1E293B),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          '#${i + 1}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFF59E0B),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              ),
+                              if (subtitleParts.isNotEmpty)
+                                Text(
+                                  subtitleParts.join(' • '),
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                ),
+                              if (item.lastError != null)
+                                Text(
+                                  item.lastError!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFFFCD34D)),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (i > 0)
+                          IconButton(
+                            tooltip: '↑',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.arrow_upward, size: 17),
+                            onPressed: () async {
+                              await widget.storage.moveQueuedTorrent(i, i - 1);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        if (i < queue.length - 1)
+                          IconButton(
+                            tooltip: '↓',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.arrow_downward, size: 17),
+                            onPressed: () async {
+                              await widget.storage.moveQueuedTorrent(i, i + 1);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        IconButton(
+                          tooltip: l10n.t('queue_send_now'),
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.send_outlined, size: 18, color: Color(0xFF22C55E)),
+                          onPressed: _queueBusy ? null : () => _sendQueuedNow(item),
+                        ),
+                        IconButton(
+                          tooltip: l10n.t('delete'),
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 18, color: Color(0xFFEF4444)),
+                          onPressed: _queueBusy ? null : () => _removeQueuedItem(item),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWishlistSection(AppL10n l10n) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.star_outline, color: Color(0xFFFACC15), size: 20),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    l10n.t('seedr_wishlist_header', {'count': '${_wishlist.length}'}),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.t('tooltip_refresh'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _loadingFolder ? null : () => _loadFolder(folderId: _currentFolderId),
+                  icon: const Icon(Icons.refresh, size: 18),
+                ),
+              ],
+            ),
+            if (_wishlist.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l10n.t('seedr_wishlist_empty'),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 8),
+              ..._wishlist.map(
+                (w) => Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B1120),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF1E293B)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.star, size: 16, color: Color(0xFFFACC15)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              w.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                            if (w.sizeBytes > 0)
+                              Text(
+                                ReleaseParser.formatSize(w.sizeBytes),
+                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 32),
+                        ),
+                        onPressed: () => _startWishlistItem(w),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: Text(
+                          l10n.t('seedr_wishlist_download'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      if (w.magnetUrl != null || w.infoHash != null)
+                        IconButton(
+                          tooltip: l10n.t('queue_add_btn'),
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.playlist_add, size: 19, color: Color(0xFF38BDF8)),
+                          onPressed: () => _queueWishlistItem(w),
+                        ),
+                      IconButton(
+                        tooltip: l10n.t('delete'),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.delete_outline, size: 19, color: Color(0xFFEF4444)),
+                        onPressed: () => _confirmAndRemoveWishlist(w),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
