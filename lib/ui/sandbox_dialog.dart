@@ -202,11 +202,15 @@ class SandboxDialog extends StatefulWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            duration: const Duration(seconds: 2),
-            content: Text(l10n.t('sent_to_seedr', {
-              'account': active.displayName,
-              'msg': msg,
-            })),
+            duration: const Duration(seconds: 3),
+            content: Text(
+              msg == SeedrService.queuedSentinel
+                  ? l10n.t('seedr_queued_snack', {'account': active.displayName})
+                  : l10n.t('sent_to_seedr', {
+                      'account': active.displayName,
+                      'msg': msg,
+                    }),
+            ),
           ),
         );
     } catch (e) {
@@ -418,12 +422,14 @@ class _SandboxDialogState extends State<SandboxDialog> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 3),
             content: Text(
-              l10n.t('sent_to_seedr', {
-                'account': chosen.displayName,
-                'msg': msg,
-              }),
+              msg == SeedrService.queuedSentinel
+                  ? l10n.t('seedr_queued_snack', {'account': chosen.displayName})
+                  : l10n.t('sent_to_seedr', {
+                      'account': chosen.displayName,
+                      'msg': msg,
+                    }),
             ),
           ),
         );

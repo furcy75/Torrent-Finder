@@ -292,15 +292,21 @@ class SeedrService {
     });
   }
 
+  /// Sentinel returned by [addMagnet] / [addTorrentBytes] when Seedr places
+  /// the torrent into its queue / Wishlist (HTTP 413 / 513 / `queue_full`).
+  static const String queuedSentinel = '__SEEDR_QUEUED__';
+
   static bool _isQueuedResponse(int statusCode, Map<String, dynamic> data) {
-    if (statusCode == 513) return true;
+    if (statusCode == 413 || statusCode == 513) return true;
     final code = data['code']?.toString().trim() ?? '';
-    if (code == '513') return true;
+    if (code == '413' || code == '513') return true;
     final resultStr = data['result']?.toString().toLowerCase() ?? '';
     final errStr = data['error']?.toString().toLowerCase() ?? '';
     return resultStr.contains('added_to_wishlist') ||
         resultStr.contains('queue_full') ||
+        resultStr.contains('413') ||
         resultStr.contains('513') ||
+        errStr.contains('413') ||
         errStr.contains('513') ||
         errStr.contains('queue_full');
   }
@@ -325,7 +331,7 @@ class SeedrService {
           .timeout(_timeout);
       final data = _checkAuthAndParse(resp);
       if (_isQueuedResponse(resp.statusCode, data)) {
-        return '⏳ Added to Seedr queue (513)';
+        return queuedSentinel;
       }
       final result = data['result'];
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
@@ -361,7 +367,7 @@ class SeedrService {
       final resp = await http.Response.fromStream(streamed);
       final data = _checkAuthAndParse(resp);
       if (_isQueuedResponse(resp.statusCode, data)) {
-        return '⏳ Added to Seedr queue (513)';
+        return queuedSentinel;
       }
       final result = data['result'];
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
@@ -373,31 +379,65 @@ class SeedrService {
   }
 
   /// Renames a file stored in Seedr.
+  /// Tries the known Seedr OAuth `resource.php` parameter formats in order
+  /// (`folder_file_id`, `file_id`, `func=rename_file`, and REST fallback).
   Future<void> renameFile(
     String folderFileId,
     String newName, {
+    String? fileId,
     SeedrSession? account,
   }) async {
     final clean = newName.trim();
     if (clean.isEmpty) return;
     final target = _requireAccount(account);
     await _withAutoRefresh(target, (token, _) async {
-      final uri = buildResourceUri(accessToken: token, func: 'rename');
-      final resp = await http
+      final rawFileId = (fileId != null && fileId.isNotEmpty) ? fileId : folderFileId;
+      final attempts = <(String func, Map<String, String> body)>[
+        ('rename', {'folder_file_id': folderFileId, 'rename_to': clean}),
+        if (rawFileId != folderFileId)
+          ('rename', {'file_id': rawFileId, 'rename_to': clean}),
+        ('rename_file', {'folder_file_id': folderFileId, 'file_id': rawFileId, 'rename_to': clean}),
+      ];
+
+      String lastErr = 'Rename failed';
+      for (final (func, body) in attempts) {
+        final uri = buildResourceUri(accessToken: token, func: func);
+        final resp = await http
+            .post(uri, headers: _headers, body: body)
+            .timeout(_timeout);
+        if (resp.statusCode == 401) {
+          _checkAuthAndParse(resp);
+        }
+        final data = _safeJsonMap(resp.body);
+        final res = data['result'];
+        if (resp.statusCode == 200 && (res == true || res == 'true')) {
+          return;
+        }
+        lastErr = data['error']?.toString() ??
+            data['result']?.toString() ??
+            'Seedr HTTP ${resp.statusCode}';
+      }
+
+      // Final fallback: Seedr REST v2 file rename endpoint
+      final restUri = Uri.https('www.seedr.cc', '/rest/file/${Uri.encodeComponent(rawFileId)}/rename');
+      final restResp = await http
           .post(
-            uri,
-            headers: _headers,
-            body: {
-              'file_id': folderFileId,
-              'rename_to': clean,
+            restUri,
+            headers: {
+              ..._headers,
+              'Authorization': 'Bearer $token',
             },
+            body: {'rename_to': clean, 'name': clean},
           )
           .timeout(_timeout);
-      final data = _checkAuthAndParse(resp);
-      final res = data['result'];
-      if (res == true || res == 'true') return;
-      final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Rename failed';
-      throw SeedrApiException(_translateSeedrError(err));
+      if (restResp.statusCode >= 200 && restResp.statusCode < 300) {
+        final data = _safeJsonMap(restResp.body);
+        if (data['result'] == true || data['result'] == 'true' || data['error'] == null) {
+          return;
+        }
+      }
+
+      throw SeedrApiException(_translateSeedrError(lastErr));
     });
   }
 
@@ -641,8 +681,10 @@ class SeedrService {
         authExpired: true,
       );
     }
-    if (resp.statusCode == 513) {
-      return data.isNotEmpty ? data : const {'code': 513, 'result': 'queue_full'};
+    if (resp.statusCode == 413 || resp.statusCode == 513) {
+      return data.isNotEmpty
+          ? data
+          : {'code': resp.statusCode, 'result': 'queue_full'};
     }
     if (resp.statusCode >= 400) {
       throw SeedrApiException(

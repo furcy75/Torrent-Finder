@@ -2,6 +2,7 @@
 /// auto-queue translations for all 30 supported languages.
 const Map<String, Map<String, String>> kUpdateStrings = {
   'en': {
+    'seedr_queued_snack': '⏳ Added to Seedr queue ({account}) — will auto-start when current download finishes.',
     'tab_info': 'Info',
     'update_section_title': '🔄 App Updates',
     'update_current_version': 'Current version: v{version}',
@@ -21,6 +22,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Next queued torrent auto-started on {account}: {title}',
   },
   'fr': {
+    'seedr_queued_snack': '⏳ Ajouté à la file d\'attente Seedr ({account}) — démarrera automatiquement à la fin du téléchargement en cours.',
     'tab_info': 'Infos',
     'update_section_title': '🔄 Mises à jour',
     'update_current_version': 'Version actuelle : v{version}',
@@ -40,6 +42,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Torrent en attente lancé automatiquement sur {account} : {title}',
   },
   'es': {
+    'seedr_queued_snack': '⏳ Añadido a la cola de Seedr ({account}) — comenzará automáticamente al terminar la descarga actual.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Actualizaciones',
     'update_current_version': 'Versión actual: v{version}',
@@ -59,6 +62,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Siguiente torrent en cola iniciado en {account}: {title}',
   },
   'de': {
+    'seedr_queued_snack': '⏳ Zur Seedr-Warteschlange hinzugefügt ({account}) — startet automatisch nach dem aktuellen Download.',
     'tab_info': 'Infos',
     'update_section_title': '🔄 Updates',
     'update_current_version': 'Aktuelle Version: v{version}',
@@ -78,6 +82,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Nächster Torrent aus der Warteschlange auf {account} gestartet: {title}',
   },
   'nl': {
+    'seedr_queued_snack': '⏳ Toegevoegd aan Seedr-wachtrij ({account}) — start automatisch zodra de huidige download klaar is.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Updates',
     'update_current_version': 'Huidige versie: v{version}',
@@ -97,6 +102,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Volgende torrent in wachtrij automatisch gestart op {account}: {title}',
   },
   'it': {
+    'seedr_queued_snack': '⏳ Aggiunto alla coda Seedr ({account}) — si avvierà automaticamente al termine del download corrente.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Aggiornamenti',
     'update_current_version': 'Versione attuale: v{version}',
@@ -116,6 +122,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Prossimo torrent in coda avviato su {account}: {title}',
   },
   'pt': {
+    'seedr_queued_snack': '⏳ Adicionado à fila do Seedr ({account}) — iniciará automaticamente quando o download atual terminar.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Atualizações',
     'update_current_version': 'Versão atual: v{version}',
@@ -135,6 +142,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Próximo torrent em fila iniciado em {account}: {title}',
   },
   'ru': {
+    'seedr_queued_snack': '⏳ Добавлено в очередь Seedr ({account}) — запустится автоматически после текущей загрузки.',
     'tab_info': 'Инфо',
     'update_section_title': '🔄 Обновления',
     'update_current_version': 'Текущая версия: v{version}',
@@ -154,6 +162,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Следующий торрент из очереди запущен на {account}: {title}',
   },
   'pl': {
+    'seedr_queued_snack': '⏳ Dodano do kolejki Seedr ({account}) — uruchomi się automatycznie po zakończeniu bieżącego pobierania.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Aktualizacje',
     'update_current_version': 'Bieżąca wersja: v{version}',
@@ -173,6 +182,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Następny torrent z kolejki uruchomiony na {account}: {title}',
   },
   'tr': {
+    'seedr_queued_snack': '⏳ Seedr kuyruğuna eklendi ({account}) — mevcut indirme bitince otomatik başlayacak.',
     'tab_info': 'Bilgi',
     'update_section_title': '🔄 Güncellemeler',
     'update_current_version': 'Mevcut sürüm: v{version}',
@@ -192,6 +202,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Sıradaki torrent {account} üzerinde otomatik başlatıldı: {title}',
   },
   'uk': {
+    'seedr_queued_snack': '⏳ Додано до черги Seedr ({account}) — запуститься автоматично після поточного завантаження.',
     'tab_info': 'Інфо',
     'update_section_title': '🔄 Оновлення',
     'update_current_version': 'Поточна версія: v{version}',
@@ -211,6 +222,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Наступний торент з черги запущено на {account}: {title}',
   },
   'ro': {
+    'seedr_queued_snack': '⏳ Adăugat în coada Seedr ({account}) — va porni automat la finalizarea descărcării curente.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Actualizări',
     'update_current_version': 'Versiune curentă: v{version}',
@@ -230,6 +242,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Următorul torrent din coadă pornit pe {account}: {title}',
   },
   'cs': {
+    'seedr_queued_snack': '⏳ Přidáno do fronty Seedr ({account}) — spustí se automaticky po dokončení aktuálního stahování.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Aktualizace',
     'update_current_version': 'Aktuální verze: v{version}',
@@ -249,6 +262,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Další torrent z fronty spuštěn na {account}: {title}',
   },
   'sk': {
+    'seedr_queued_snack': '⏳ Pridané do fronty Seedr ({account}) — spustí sa automaticky po dokončení aktuálneho sťahovania.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Aktualizácie',
     'update_current_version': 'Aktuálna verzia: v{version}',
@@ -268,6 +282,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Ďalší torrent z fronty spustený na {account}: {title}',
   },
   'hu': {
+    'seedr_queued_snack': '⏳ Seedr várólistára téve ({account}) — automatikusan elindul az aktuális letöltés után.',
     'tab_info': 'Infó',
     'update_section_title': '🔄 Frissítések',
     'update_current_version': 'Jelenlegi verzió: v{version}',
@@ -287,6 +302,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Következő várakozó torrent elindítva ({account}): {title}',
   },
   'sv': {
+    'seedr_queued_snack': '⏳ Tillagd i Seedr-kön ({account}) — startar automatiskt när nuvarande nedladdning är klar.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Uppdateringar',
     'update_current_version': 'Nuvarande version: v{version}',
@@ -306,6 +322,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Nästa köade torrent startades på {account}: {title}',
   },
   'no': {
+    'seedr_queued_snack': '⏳ Lagt til i Seedr-køen ({account}) — starter automatisk når pågående nedlasting er ferdig.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Oppdateringer',
     'update_current_version': 'Gjeldende versjon: v{version}',
@@ -325,6 +342,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Neste torrent i kø startet på {account}: {title}',
   },
   'da': {
+    'seedr_queued_snack': '⏳ Tilføjet til Seedr-køen ({account}) — starter automatisk når den aktuelle download er færdig.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Opdateringer',
     'update_current_version': 'Nuværende version: v{version}',
@@ -344,6 +362,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Næste torrent i kø startet på {account}: {title}',
   },
   'fi': {
+    'seedr_queued_snack': '⏳ Lisätty Seedr-jonoon ({account}) — käynnistyy automaattisesti nykyisen latauksen jälkeen.',
     'tab_info': 'Tiedot',
     'update_section_title': '🔄 Päivitykset',
     'update_current_version': 'Nykyinen versio: v{version}',
@@ -363,6 +382,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Seuraava jonossa oleva torrent käynnistettiin tilillä {account}: {title}',
   },
   'el': {
+    'seedr_queued_snack': '⏳ Προστέθηκε στην ουρά Seedr ({account}) — θα ξεκινήσει αυτόματα μόλις ολοκληρωθεί η τρέχουσα λήψη.',
     'tab_info': 'Πληροφορίες',
     'update_section_title': '🔄 Ενημερώσεις',
     'update_current_version': 'Τρέχουσα έκδοση: v{version}',
@@ -382,6 +402,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Επόμενο torrent στην ουρά ξεκίνησε στο {account}: {title}',
   },
   'bg': {
+    'seedr_queued_snack': '⏳ Добавено в опашката на Seedr ({account}) — ще стартира автоматично след текущото изтегляне.',
     'tab_info': 'Инфо',
     'update_section_title': '🔄 Актуализации',
     'update_current_version': 'Текуща версия: v{version}',
@@ -401,6 +422,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Следващият торент от опашката стартира в {account}: {title}',
   },
   'hr': {
+    'seedr_queued_snack': '⏳ Dodano u Seedr red čekanja ({account}) — automatski će početi nakon trenutnog preuzimanja.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Ažuriranja',
     'update_current_version': 'Trenutna verzija: v{version}',
@@ -420,6 +442,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Sljedeći torrent iz reda pokrenut na {account}: {title}',
   },
   'sr': {
+    'seedr_queued_snack': '⏳ Додато у Seedr ред чекања ({account}) — аутоматски ће почети након тренутног преузимања.',
     'tab_info': 'Инфо',
     'update_section_title': '🔄 Ажурирања',
     'update_current_version': 'Тренутна верзија: v{version}',
@@ -439,6 +462,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 Следећи торент из реда покренут на {account}: {title}',
   },
   'ar': {
+    'seedr_queued_snack': '⏳ تمت الإضافة إلى قائمة انتظار Seedr ({account}) — سيبدأ تلقائيًا بعد انتهاء التنزيل الحالي.',
     'tab_info': 'معلومات',
     'update_section_title': '🔄 التحديثات',
     'update_current_version': 'الإصدار الحالي: v{version}',
@@ -458,6 +482,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 تم بدء التورنت التالي في الانتظار على {account}: {title}',
   },
   'he': {
+    'seedr_queued_snack': '⏳ נוסף לתור של Seedr ({account}) — יתחיל אוטומטית בסיום ההורדה הנוכחית.',
     'tab_info': 'מידע',
     'update_section_title': '🔄 עדכונים',
     'update_current_version': 'גרסה נוכחית: v{version}',
@@ -477,6 +502,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 הטורנט הבא בתור הופעל אוטומטית ב-{account}: {title}',
   },
   'zh': {
+    'seedr_queued_snack': '⏳ 已加入 Seedr 队列 ({account}) — 当前下载完成后将自动开始。',
     'tab_info': '影视信息',
     'update_section_title': '🔄 应用更新',
     'update_current_version': '当前版本：v{version}',
@@ -496,6 +522,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 已在 {account} 自动开始下一个排队种子：{title}',
   },
   'ja': {
+    'seedr_queued_snack': '⏳ Seedr の待機キューに追加されました ({account}) — 現在のダウンロード完了後に自動開始します。',
     'tab_info': '作品情報',
     'update_section_title': '🔄 アップデート',
     'update_current_version': '現在のバージョン: v{version}',
@@ -515,6 +542,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 {account} で次の待機トレントを自動開始しました: {title}',
   },
   'ko': {
+    'seedr_queued_snack': '⏳ Seedr 대기열에 추가됨 ({account}) — 현재 다운로드가 끝나면 자동으로 시작됩니다.',
     'tab_info': '작품 정보',
     'update_section_title': '🔄 앱 업데이트',
     'update_current_version': '현재 버전: v{version}',
@@ -534,6 +562,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 {account}에서 대기 중인 다음 토렌트 자동 시작: {title}',
   },
   'hi': {
+    'seedr_queued_snack': '⏳ Seedr कतार में जोड़ा गया ({account}) — वर्तमान डाउनलोड पूरा होते ही स्वतः शुरू होगा।',
     'tab_info': 'जानकारी',
     'update_section_title': '🔄 ऐप अपडेट',
     'update_current_version': 'वर्तमान संस्करण: v{version}',
@@ -553,6 +582,7 @@ const Map<String, Map<String, String>> kUpdateStrings = {
     'seedr_wishlist_auto_started': '🚀 {account} पर अगला कतारबद्ध टोरेंट स्वतः शुरू हुआ: {title}',
   },
   'id': {
+    'seedr_queued_snack': '⏳ Ditambahkan ke antrean Seedr ({account}) — akan mulai otomatis setelah unduhan saat ini selesai.',
     'tab_info': 'Info',
     'update_section_title': '🔄 Pembaruan Aplikasi',
     'update_current_version': 'Versi saat ini: v{version}',

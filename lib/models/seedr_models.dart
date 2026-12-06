@@ -214,6 +214,7 @@ class SeedrFolderEntry {
 class SeedrFileEntry {
   const SeedrFileEntry({
     required this.folderFileId,
+    this.fileId,
     required this.name,
     required this.sizeBytes,
     this.playVideo = false,
@@ -221,6 +222,7 @@ class SeedrFileEntry {
   });
 
   final String folderFileId;
+  final String? fileId;
   final String name;
   final int sizeBytes;
   final bool playVideo;
@@ -228,6 +230,7 @@ class SeedrFileEntry {
 
   factory SeedrFileEntry.fromJson(Map<String, dynamic> json) => SeedrFileEntry(
         folderFileId: (json['folder_file_id'] ?? json['file_id'] ?? '').toString(),
+        fileId: json['file_id']?.toString(),
         name: (json['name'] ?? 'File').toString(),
         sizeBytes: (json['size'] as num?)?.toInt() ?? 0,
         playVideo: json['play_video'] == true,

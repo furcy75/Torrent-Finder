@@ -626,7 +626,11 @@ class _SeedrScreenState extends State<SeedrScreen> {
     try {
       final msg = await _seedr.addMagnet(magnet, account: active);
       widget.onTransferStarted?.call(active.id);
-      _showSnack('☁️ ${active.displayName} : $msg');
+      _showSnack(
+        msg == SeedrService.queuedSentinel
+            ? l10n.t('seedr_queued_snack', {'account': active.displayName})
+            : '☁️ ${active.displayName} : $msg',
+      );
       await _loadFolder(folderId: _currentFolderId);
     } catch (e) {
       _showSnack('$e');
@@ -647,6 +651,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
   Future<void> _promptRenameSeedrItem({
     required bool isFolder,
     required String id,
+    String? fileId,
     required String currentName,
   }) async {
     final active = _seedr.activeAccount;
@@ -679,7 +684,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
       if (isFolder) {
         await _seedr.renameFolder(id, newName, account: active);
       } else {
-        await _seedr.renameFile(id, newName, account: active);
+        await _seedr.renameFile(id, newName, fileId: fileId, account: active);
       }
       if (!mounted) return;
       _showSnack(l10n.t('file_renamed_snack', {'name': newName}));
@@ -1022,16 +1027,6 @@ class _SeedrScreenState extends State<SeedrScreen> {
                       FilledButton.tonalIcon(
                         onPressed: _addManualTorrentToActive,
                         icon: const Icon(Icons.upload_file_outlined, size: 17),
-                        label: Text(l10n.t('open_local_torrent')),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => SandboxDialog.pickAndInspectLocalTorrent(
-                          context,
-                          storage: widget.storage,
-                          onSentToSeedr: () => _loadFolder(folderId: _currentFolderId),
-                          onSeedrTransferStarted: widget.onTransferStarted,
-                        ),
-                        icon: const Icon(Icons.folder_open_outlined, size: 17),
                         label: Text(l10n.t('open_local_torrent')),
                       ),
                       OutlinedButton.icon(
@@ -1449,6 +1444,7 @@ class _SeedrScreenState extends State<SeedrScreen> {
               onPressed: () => _promptRenameSeedrItem(
                 isFolder: false,
                 id: f.folderFileId,
+                fileId: f.fileId,
                 currentName: f.name,
               ),
             ),

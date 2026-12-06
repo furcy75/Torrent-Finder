@@ -572,8 +572,12 @@ class _SearchScreenState extends State<SearchScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            duration: const Duration(seconds: 2),
-            content: Text(l10n.t('sent_to_seedr', {'account': chosen.displayName, 'msg': msg})),
+            duration: const Duration(seconds: 3),
+            content: Text(
+              msg == SeedrService.queuedSentinel
+                  ? l10n.t('seedr_queued_snack', {'account': chosen.displayName})
+                  : l10n.t('sent_to_seedr', {'account': chosen.displayName, 'msg': msg}),
+            ),
           ),
         );
     } catch (e) {
@@ -693,17 +697,6 @@ class _SearchScreenState extends State<SearchScreen> {
                                 ? l10n.t('rerun_torrent_search')
                                 : l10n.t('launch_torrent_search'),
                           ),
-                        ),
-                        OutlinedButton.icon(
-                          key: const Key('open_local_torrent_btn'),
-                          onPressed: () => SandboxDialog.pickAndInspectLocalTorrent(
-                            context,
-                            storage: widget.storage,
-                            onSentToSeedr: widget.onDataChanged,
-                            onSeedrTransferStarted: widget.onSeedrTransferStarted,
-                          ),
-                          icon: const Icon(Icons.folder_open_outlined, size: 17),
-                          label: Text(l10n.t('open_local_torrent')),
                         ),
                         if (_selectedMedia != null || _torrentQueryCtrl.text.trim().isNotEmpty)
                           OutlinedButton.icon(
