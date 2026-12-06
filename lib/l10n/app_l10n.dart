@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:safetorrent/l10n/locales/locales_asia_mena.dart';
 import 'package:safetorrent/l10n/locales/locales_balkans_med.dart';
 import 'package:safetorrent/l10n/locales/locales_central_east.dart';
+import 'package:safetorrent/l10n/locales/locales_updates.dart';
 import 'package:safetorrent/l10n/locales/locales_west_north.dart';
 
 class AppLanguageOption {
@@ -133,16 +134,21 @@ class AppL10n {
       kLocalesAsiaMena[code];
 
   String t(String key, [Map<String, String> params = const {}]) {
-    final extended = _extendedLocaleTable(code);
-    String? value;
-    if (extended != null) {
-      value = extended[key];
-    } else {
-      final extra = _extraStrings[code];
-      final table = _strings[code];
-      value = extra?[key] ?? table?[key];
+    String? value = kUpdateStrings[code]?[key];
+    if (value == null) {
+      final extended = _extendedLocaleTable(code);
+      if (extended != null) {
+        value = extended[key];
+      } else {
+        final extra = _extraStrings[code];
+        final table = _strings[code];
+        value = extra?[key] ?? table?[key];
+      }
     }
-    value ??= _extraStrings['en']![key] ?? _strings['en']![key] ?? key;
+    value ??= kUpdateStrings['en']?[key] ??
+        _extraStrings['en']![key] ??
+        _strings['en']![key] ??
+        key;
     if (params.isNotEmpty) {
       params.forEach((k, v) {
         value = value!.replaceAll('{$k}', v);

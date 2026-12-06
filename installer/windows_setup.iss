@@ -2,7 +2,7 @@
 [Setup]
 AppId={{8D6B4A7E-9A51-4D8C-B9B5-4C7D29D7A101}
 AppName=Torrent To Seedr
-AppVersion=2.8.0
+AppVersion=2.9.0
 AppPublisher=Torrent To Seedr
 DefaultDirName={autopf}\Torrent To Seedr
 DefaultGroupName=Torrent To Seedr
@@ -34,4 +34,4 @@ Name: "{autoprograms}\Torrent To Seedr"; Filename: "{app}\safetorrent.exe"
 Name: "{autodesktop}\Torrent To Seedr"; Filename: "{app}\safetorrent.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\safetorrent.exe"; Description: "{cm:LaunchProgram,Torrent To Seedr}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\safetorrent.exe"; Description: "{cm:LaunchProgram,Torrent To Seedr}"; Flags: nowait postinstall

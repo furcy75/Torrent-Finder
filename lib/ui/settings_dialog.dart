@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:safetorrent/app_version.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/services/custom_site_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/release_parser.dart';
+import 'package:safetorrent/services/update_service.dart';
+import 'package:safetorrent/ui/update_dialog.dart';
 
 class SettingsDialog extends StatefulWidget {
   const SettingsDialog({
@@ -42,6 +45,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   bool _testingRss = false;
   bool _discoveringRss = false;
+  bool _checkingUpdate = false;
+  String? _updateStatusMsg;
+  bool _updateStatusIsError = false;
   String? _rssTestFeedback;
   List<String> _rssTestPreview = const [];
   bool _rssTestIsError = false;
@@ -336,6 +342,43 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    final l10n = AppL10n.of(context);
+    setState(() {
+      _checkingUpdate = true;
+      _updateStatusMsg = null;
+      _updateStatusIsError = false;
+    });
+    try {
+      final info = await UpdateService().checkForUpdate();
+      if (!mounted) return;
+      if (info == null) {
+        setState(() {
+          _checkingUpdate = false;
+          _updateStatusMsg = l10n.t('update_up_to_date', {'version': kAppVersion});
+          _updateStatusIsError = false;
+        });
+      } else {
+        setState(() {
+          _checkingUpdate = false;
+          _updateStatusMsg = l10n.t('update_available_title', {
+            'version': info.latestVersion,
+          });
+          _updateStatusIsError = false;
+        });
+        await UpdateDialog.show(context, info: info);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _checkingUpdate = false;
+        _updateStatusMsg = l10n.t('update_error', {'err': '$e'});
+        _updateStatusIsError = true;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
@@ -351,6 +394,56 @@ class _SettingsDialogState extends State<SettingsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 0. App Updates
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.t('update_section_title'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.t('update_current_version', {'version': kAppVersion}),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _checkingUpdate ? null : _checkForUpdates,
+                    icon: _checkingUpdate
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.system_update_alt, size: 17),
+                    label: Text(
+                      _checkingUpdate
+                          ? l10n.t('update_checking')
+                          : l10n.t('update_check_btn'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_updateStatusMsg != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _updateStatusMsg!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _updateStatusIsError
+                        ? const Color(0xFFFCA5A5)
+                        : const Color(0xFF86EFAC),
+                  ),
+                ),
+              ],
+              const Divider(height: 22),
+
               // 1. Default Sort & Saved Search Filters
               Text(
                 l10n.t('settings_prefs_section'),

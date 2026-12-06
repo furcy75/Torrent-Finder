@@ -122,6 +122,8 @@ void main() {
       expect(l10n.t('rss_step1_summary'), isNot(equals('rss_step1_summary')));
       expect(l10n.t('seedr_wishlist_header'), isNot(equals('seedr_wishlist_header')));
       expect(l10n.t('video_preview_btn'), isNot(equals('video_preview_btn')));
+      expect(l10n.t('update_check_btn'), isNot(equals('update_check_btn')));
+      expect(l10n.t('update_install_restart'), isNot(equals('update_install_restart')));
     }
     expect(const AppL10n('ar').isRtl, isTrue);
     expect(const AppL10n('he').isRtl, isTrue);

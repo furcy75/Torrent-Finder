@@ -6,10 +6,12 @@ import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/seedr_service.dart';
+import 'package:safetorrent/services/update_service.dart';
 import 'package:safetorrent/ui/sandbox_dialog.dart';
 import 'package:safetorrent/ui/search_screen.dart';
 import 'package:safetorrent/ui/seedr_screen.dart';
 import 'package:safetorrent/ui/settings_dialog.dart';
+import 'package:safetorrent/ui/update_dialog.dart';
 import 'package:safetorrent/ui/watchlist_screen.dart';
 import 'package:safetorrent/ui/widgets/country_flag.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -59,6 +61,10 @@ class _HomeShellState extends State<HomeShell> {
   Timer? _completionPollTimer;
   bool _pollingCompletion = false;
 
+  // Automatic background update check (once per launch)
+  AppUpdateInfo? _availableUpdate;
+  bool _checkedUpdateOnLaunch = false;
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +73,7 @@ class _HomeShellState extends State<HomeShell> {
       _initStorage();
     } else {
       _maybeOpenInitialTorrent();
+      _checkUpdateSilently();
     }
   }
 
@@ -82,6 +89,24 @@ class _HomeShellState extends State<HomeShell> {
       widget.onLanguageChanged?.call(widget.storage.settings.appLanguage);
       setState(() => _ready = true);
       _maybeOpenInitialTorrent();
+      _checkUpdateSilently();
+    }
+  }
+
+  Future<void> _checkUpdateSilently() async {
+    if (_checkedUpdateOnLaunch) return;
+    _checkedUpdateOnLaunch = true;
+    try {
+      final info = await UpdateService().checkForUpdate();
+      if (!mounted || info == null) return;
+      setState(() => _availableUpdate = info);
+      // Prompt once automatically when a newer release is found
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _availableUpdate == null) return;
+        UpdateDialog.show(context, info: info);
+      });
+    } catch (_) {
+      // Ignore offline / rate-limit errors silently on startup
     }
   }
 
@@ -388,6 +413,21 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
+          if (_availableUpdate != null)
+            IconButton(
+              tooltip: l10n.t('update_available_title', {
+                'version': _availableUpdate!.latestVersion,
+              }),
+              icon: const Badge(
+                backgroundColor: Color(0xFF22C55E),
+                smallSize: 8,
+                child: Icon(
+                  Icons.system_update_alt,
+                  color: Color(0xFF22C55E),
+                ),
+              ),
+              onPressed: () => UpdateDialog.show(context, info: _availableUpdate!),
+            ),
           IconButton(
             tooltip: l10n.t('tooltip_donate'),
             icon: const Icon(
