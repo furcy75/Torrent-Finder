@@ -5,6 +5,7 @@ import 'package:safetorrent/models/app_settings.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
+import 'package:safetorrent/sandbox/sandbox_worker.dart';
 import 'package:safetorrent/services/allocine_service.dart';
 import 'package:safetorrent/services/indexers_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
@@ -44,11 +45,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  // Area 1: Movie / TV Series Information Lookup (optional)
-  final _infoCtrl = TextEditingController();
-  final _infoFocus = FocusNode();
-
-  // Area 2: Editable Torrent Search Query (always editable!)
+  // Editable Torrent Search Query
   final _torrentQueryCtrl = TextEditingController();
   final _torrentQueryFocus = FocusNode();
 
@@ -57,10 +54,6 @@ class _SearchScreenState extends State<SearchScreen> {
   final _thumbnailService = ThumbnailService();
 
   MediaType _mediaType = MediaType.movie;
-  bool _skippedInfoStep = false;
-  bool _loadingInfo = false;
-  bool _hasLookedUpInfo = false;
-  List<MovieSuggestion> _suggestions = [];
   MovieSuggestion? _selectedMedia;
 
   // Persisted quick filter tags & default sort order (saved in AppSettings)
@@ -109,21 +102,19 @@ class _SearchScreenState extends State<SearchScreen> {
       final media = req.movie;
       _activeWatchlistId = req.watchlistId;
       if (media.mediaType == MediaType.other) {
-        _infoCtrl.clear();
         _selectedMedia = null;
-        _skippedInfoStep = true;
-        _suggestions = [];
-        _hasLookedUpInfo = false;
-        _setTorrentQueryFromTitle(media.titleFr);
+        _setTorrentQueryFromTitle(req.customQuery ?? media.titleFr);
         _performTorrentSearch();
       } else {
         _mediaType = media.mediaType;
-        _infoCtrl.text = media.titleFr;
         _selectedMedia = media;
-        _skippedInfoStep = false;
-        _suggestions = [];
-        _hasLookedUpInfo = true;
-        _setTorrentQueryFromTitle(media.titleFr, year: media.year);
+        if (req.customQuery != null && req.customQuery!.trim().isNotEmpty) {
+          _torrentQueryCtrl.text = req.customQuery!.trim();
+          _torrentQueryCtrl.selection =
+              TextSelection.collapsed(offset: _torrentQueryCtrl.text.length);
+        } else {
+          _setTorrentQueryFromTitle(media.titleFr, year: media.year);
+        }
         _performTorrentSearch();
 
         if (media.posterUrl == null || media.posterUrl!.isEmpty) {
@@ -181,26 +172,17 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
-    _infoCtrl.dispose();
-    _infoFocus.dispose();
     _torrentQueryCtrl.dispose();
     _torrentQueryFocus.dispose();
     super.dispose();
   }
 
-  int _infoSeq = 0;
   int _searchSeq = 0;
 
   void _resetAllToZero() {
-    _infoSeq++;
     _searchSeq++;
     setState(() {
-      _infoCtrl.clear();
       _torrentQueryCtrl.clear();
-      _skippedInfoStep = false;
-      _loadingInfo = false;
-      _hasLookedUpInfo = false;
-      _suggestions = [];
       _selectedMedia = null;
       _results = [];
       _queriedIndexers = [];
@@ -214,7 +196,7 @@ class _SearchScreenState extends State<SearchScreen> {
       // Preserve user's persisted filters and restore configured default sort!
       _sortMode = _sortModeFromKey(widget.storage.settings.defaultSortMode);
     });
-    _infoFocus.requestFocus();
+    _torrentQueryFocus.requestFocus();
   }
 
   void _updateFilters(SavedSearchFilters next) {
@@ -238,68 +220,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _clearAllTagFilters() {
     _updateFilters(SavedSearchFilters.cleared);
-  }
-
-  // -------------------------------------------------------------------
-  // Area 1: Movie / TV Series Info Lookup (AlloCiné / TVMaze / Wikidata / IMDb)
-  // -------------------------------------------------------------------
-  Future<void> _lookupMediaInfo() async {
-    final l10n = AppL10n.of(context);
-    final query = _infoCtrl.text.trim();
-    if (query.isEmpty) {
-      _showSnack(
-        _mediaType == MediaType.series
-            ? l10n.t('enter_series_first')
-            : l10n.t('enter_movie_first'),
-      );
-      _infoFocus.requestFocus();
-      return;
-    }
-    FocusScope.of(context).unfocus();
-
-    final seq = ++_infoSeq;
-    setState(() {
-      _loadingInfo = true;
-      _hasLookedUpInfo = true;
-      _skippedInfoStep = false;
-      _suggestions = [];
-      _selectedMedia = null;
-    });
-
-    try {
-      final hits = await _allocineService.resolveTitles(query, mediaType: _mediaType);
-      if (!mounted || seq != _infoSeq) return;
-      setState(() {
-        _loadingInfo = false;
-        _suggestions = hits;
-      });
-    } catch (_) {
-      if (mounted && seq == _infoSeq) {
-        setState(() => _loadingInfo = false);
-      }
-    }
-  }
-
-  void _skipInfoStep() {
-    final typed = _infoCtrl.text.trim();
-    setState(() {
-      _skippedInfoStep = true;
-      if (_torrentQueryCtrl.text.trim().isEmpty && typed.isNotEmpty) {
-        _torrentQueryCtrl.text = typed;
-      }
-    });
-    _torrentQueryFocus.requestFocus();
-  }
-
-  void _selectMediaMatch(MovieSuggestion media) {
-    setState(() {
-      _selectedMedia = media;
-      _mediaType = media.mediaType;
-      _infoCtrl.text = media.titleFr;
-      _skippedInfoStep = false;
-      _setTorrentQueryFromTitle(media.titleFr, year: media.year);
-    });
-    _torrentQueryFocus.requestFocus();
   }
 
   /// Replaces the editable Torrent Search field with [title] (optionally with [year])
@@ -473,19 +393,26 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _saveForLater({MovieSuggestion? overrideMedia}) async {
     final l10n = AppL10n.of(context);
+    final rawQuery = _torrentQueryCtrl.text.trim();
     final m = overrideMedia ?? _selectedMedia;
-    final titleFr = m?.titleFr ??
-        (_torrentQueryCtrl.text.trim().isNotEmpty
-            ? _torrentQueryCtrl.text.trim()
-            : _infoCtrl.text.trim());
+    // If the user typed a custom/special query (different from the base movie title),
+    // save that exact special search so relaunching replays it verbatim.
+    final isSpecialQuery = rawQuery.isNotEmpty &&
+        (m == null ||
+            (rawQuery.toLowerCase() != m.titleFr.toLowerCase() &&
+                rawQuery.toLowerCase() !=
+                    '${m.titleFr}${m.year != null ? ' ${m.year}' : ''}'.toLowerCase()));
+    final titleFr = isSpecialQuery ? rawQuery : (m?.titleFr ?? rawQuery);
     if (titleFr.isEmpty) {
       _showSnack(l10n.t('enter_title_first'));
       return;
     }
-    final titleOrig = m?.titleEn ??
-        (m != null && m.titleOriginal.toLowerCase() != titleFr.toLowerCase()
-            ? m.titleOriginal
-            : null);
+    final titleOrig = !isSpecialQuery
+        ? (m?.titleEn ??
+            (m != null && m.titleOriginal.toLowerCase() != titleFr.toLowerCase()
+                ? m.titleOriginal
+                : null))
+        : null;
     final nowUtc = DateTime.now().toUtc();
 
     final added = await widget.storage.addToWatchlist(
@@ -493,10 +420,10 @@ class _SearchScreenState extends State<SearchScreen> {
         id: '${DateTime.now().microsecondsSinceEpoch}',
         titleFr: titleFr,
         titleOriginal: titleOrig,
-        titleEn: m?.titleEn,
-        titleEs: m?.titleEs,
+        titleEn: isSpecialQuery ? null : m?.titleEn,
+        titleEs: isSpecialQuery ? null : m?.titleEs,
         posterUrl: m?.posterUrl,
-        mediaType: m?.mediaType ?? MediaType.other,
+        mediaType: isSpecialQuery ? MediaType.other : (m?.mediaType ?? MediaType.other),
         tvMazeId: m?.tvMazeId,
         seriesStatus: m?.seriesStatus,
         seasonCount: m?.seasonCount,
@@ -596,8 +523,11 @@ class _SearchScreenState extends State<SearchScreen> {
       widget.onOpenSeedr?.call();
       return;
     }
+
     final magnet = item.magnetUrl;
-    if (magnet == null || magnet.isEmpty) {
+    final hasMagnet = magnet != null && magnet.isNotEmpty;
+    final hasTorrentFile = item.torrentUrl != null || item.infoHash != null;
+    if (!hasMagnet && !hasTorrentFile) {
       _showSnack(l10n.t('use_sandbox_for_seedr'));
       return;
     }
@@ -612,7 +542,29 @@ class _SearchScreenState extends State<SearchScreen> {
 
     try {
       _showSnack(l10n.t('sending_to_seedr', {'account': chosen.displayName}));
-      final msg = await seedr.addMagnet(magnet, account: chosen);
+      String msg;
+      if (hasMagnet) {
+        msg = await seedr.addMagnet(magnet, account: chosen);
+      } else {
+        final res = await SandboxWorker.fetchAndSanitize(
+          torrentUrl: item.torrentUrl,
+          infoHash: item.infoHash,
+          strictVideoOnly: false,
+          blockArchives: false,
+        );
+        if (!res.report.safeToDownload || res.sanitizedBytes == null) {
+          final reason = res.report.blockedReasons.isNotEmpty
+              ? res.report.blockedReasons.first
+              : l10n.t('sandbox_blocked');
+          _showSnack(reason);
+          return;
+        }
+        msg = await seedr.addTorrentBytes(
+          res.sanitizedBytes!,
+          item.title,
+          account: chosen,
+        );
+      }
       await widget.storage.setActiveSeedrAccount(chosen.id);
       widget.onSeedrTransferStarted?.call(chosen.id);
       if (!mounted) return;
@@ -646,15 +598,9 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
     final visibleResults = _filteredAndSortedResults;
-    final canReset = _infoCtrl.text.isNotEmpty ||
-        _torrentQueryCtrl.text.isNotEmpty ||
+    final canReset = _torrentQueryCtrl.text.isNotEmpty ||
         _selectedMedia != null ||
-        _suggestions.isNotEmpty ||
-        _skippedInfoStep ||
         _results.isNotEmpty;
-    final isSeries = _mediaType == MediaType.series;
-    final showTorrentSearchArea =
-        _skippedInfoStep || _selectedMedia != null || _hasSearchedTorrents || _torrentQueryCtrl.text.isNotEmpty;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -664,149 +610,19 @@ class _SearchScreenState extends State<SearchScreen> {
         return ListView(
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
           children: [
-            // Top bar: clear 2-part indicator + reset button
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _stepPill(
-                        l10n.t('phase_info'),
-                        active: !showTorrentSearchArea,
-                        done: _selectedMedia != null || _skippedInfoStep,
-                      ),
-                      _stepPill(
-                        l10n.t('phase_torrent'),
-                        active: showTorrentSearchArea,
-                        done: false,
-                      ),
-                    ],
-                  ),
-                ),
-                if (canReset)
-                  OutlinedButton.icon(
-                    onPressed: _resetAllToZero,
-                    icon: const Icon(Icons.refresh, size: 17),
-                    label: Text(l10n.t('new_search')),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // ===========================================================
-            // SECTION 1 — Movie / TV Series Information Lookup (Optional)
-            // ===========================================================
-            if (_selectedMedia != null)
-              _buildSelectedMediaInfoCard(l10n, _selectedMedia!)
-            else
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.info_outline, color: Color(0xFF38BDF8), size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.t('info_section_title'),
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.t('info_section_subtitle'),
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ChoiceChip(
-                            selected: _mediaType == MediaType.movie,
-                            onSelected: (_) => setState(() => _mediaType = MediaType.movie),
-                            avatar: const Icon(Icons.movie_outlined, size: 17),
-                            label: Text(l10n.t('movies')),
-                          ),
-                          ChoiceChip(
-                            selected: _mediaType == MediaType.series,
-                            onSelected: (_) => setState(() => _mediaType = MediaType.series),
-                            avatar: const Icon(Icons.tv_outlined, size: 17),
-                            label: Text(l10n.t('tv_series')),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        key: const Key('info_lookup_field'),
-                        controller: _infoCtrl,
-                        focusNode: _infoFocus,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _lookupMediaInfo(),
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: isSeries ? l10n.t('series_name') : l10n.t('movie_name'),
-                          hintText: isSeries ? l10n.t('series_hint') : l10n.t('movie_hint'),
-                          prefixIcon: Icon(isSeries ? Icons.tv_outlined : Icons.movie_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: _loadingInfo ? null : _lookupMediaInfo,
-                            icon: _loadingInfo
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.manage_search),
-                            label: Text(
-                              isSeries ? l10n.t('identify_series') : l10n.t('identify_movie'),
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _skipInfoStep,
-                            icon: const Icon(Icons.fast_forward_outlined, size: 18),
-                            label: Text(l10n.t('skip_direct')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            // Info lookup results (pick a movie / series to populate titles)
-            if (_selectedMedia == null && (_loadingInfo || _hasLookedUpInfo)) ...[
+            if (_selectedMedia != null) ...[
+              _buildSelectedMediaInfoCard(l10n, _selectedMedia!),
               const SizedBox(height: 12),
-              _buildInfoLookupResults(l10n),
             ],
 
-            const SizedBox(height: 14),
-
-            // ===========================================================
-            // SECTION 2 — Editable Torrent Search (Distinct Card!)
-            // ===========================================================
+            // Dedicated Torrent Search Card
             Card(
               color: const Color(0xFF13203B),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: BorderSide(
-                  color: showTorrentSearchArea
-                      ? const Color(0xFF38BDF8)
-                      : const Color(0xFF243559),
-                  width: showTorrentSearchArea ? 1.3 : 1,
+                side: const BorderSide(
+                  color: Color(0xFF38BDF8),
+                  width: 1.2,
                 ),
               ),
               child: Padding(
@@ -824,6 +640,12 @@ class _SearchScreenState extends State<SearchScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                           ),
                         ),
+                        if (canReset)
+                          TextButton.icon(
+                            onPressed: _resetAllToZero,
+                            icon: const Icon(Icons.refresh, size: 17),
+                            label: Text(l10n.t('new_search')),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -1167,95 +989,6 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _stepPill(String label, {required bool active, required bool done}) {
-    final bg = active
-        ? const Color(0xFF0C4A6E)
-        : done
-            ? const Color(0xFF14532D)
-            : const Color(0xFF1E293B);
-    final fg = active
-        ? const Color(0xFF7DD3FC)
-        : done
-            ? const Color(0xFF86EFAC)
-            : const Color(0xFF94A3B8);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(label, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
-    );
-  }
-
-  Widget _buildInfoLookupResults(AppL10n l10n) {
-    if (_loadingInfo) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 12),
-              Text(
-                _mediaType == MediaType.series
-                    ? l10n.t('loading_series_db')
-                    : l10n.t('loading_movie_db'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_suggestions.isEmpty) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              const Icon(Icons.search_off_outlined, size: 36, color: Color(0xFF94A3B8)),
-              const SizedBox(height: 8),
-              Text(
-                l10n.t('no_match_found'),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.t('no_match_hint'),
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _skipInfoStep,
-                icon: const Icon(Icons.fast_forward_outlined, size: 17),
-                label: Text(l10n.t('skip_search_text')),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _mediaType == MediaType.series
-                  ? l10n.t('step2_series_prompt')
-                  : l10n.t('step2_movie_prompt'),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-            ),
-            const SizedBox(height: 10),
-            ..._suggestions.map((s) => _buildSuggestionCard(l10n, s)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildPoster(String? posterUrl, {double width = 62, double height = 92}) {
     if (posterUrl == null || posterUrl.isEmpty) {
       return Container(
@@ -1343,108 +1076,6 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildSuggestionCard(AppL10n l10n, MovieSuggestion s) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B1120),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF243559)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildPoster(s.posterUrl, width: 64, height: 94),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${s.titleFr}${s.year != null ? ' (${s.year})' : ''}',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                      ),
-                    ),
-                    Text(
-                      s.source,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 5,
-                  children: [
-                    _flagPill(
-                      'FR',
-                      'FR : ${s.titleFr}',
-                      const Color(0xFF172542),
-                      const Color(0xFFE2E8F0),
-                    ),
-                    if (s.titleEn != null && s.titleEn!.isNotEmpty)
-                      _flagPill(
-                        'EN',
-                        'EN : ${s.titleEn}',
-                        const Color(0xFF172542),
-                        const Color(0xFF7DD3FC),
-                      ),
-                    if (s.titleEs != null && s.titleEs!.isNotEmpty)
-                      _flagPill(
-                        'ES',
-                        'ES : ${s.titleEs}',
-                        const Color(0xFF172542),
-                        const Color(0xFFFCD34D),
-                      ),
-                    if (s.titleOriginal.toLowerCase() != s.titleFr.toLowerCase() &&
-                        s.titleOriginal.toLowerCase() != (s.titleEn ?? '').toLowerCase() &&
-                        s.titleOriginal.toLowerCase() != (s.titleEs ?? '').toLowerCase())
-                      _pill(
-                        'VO : ${s.titleOriginal}',
-                        const Color(0xFF172542),
-                        const Color(0xFFD8B4FE),
-                      ),
-                  ],
-                ),
-                _buildSeriesBadges(l10n, s),
-                if (s.synopsis != null && s.synopsis!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    s.synopsis!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => _selectMediaMatch(s),
-                      icon: const Icon(Icons.check_circle_outline, size: 17),
-                      label: Text(l10n.t('pick_this_title')),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _saveForLater(overrideMedia: s),
-                      icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                      label: Text(l10n.t('later_short')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Displays the selected Movie/Series info card with clickable localized title
   /// buttons that populate the editable Torrent Search box below.
   Widget _buildSelectedMediaInfoCard(AppL10n l10n, MovieSuggestion media) {
@@ -1488,16 +1119,11 @@ class _SearchScreenState extends State<SearchScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _selectedMedia = null;
-                          if (_suggestions.isEmpty) _hasLookedUpInfo = false;
-                        }),
-                        child: Text(
-                          media.mediaType == MediaType.series
-                              ? l10n.t('change_series')
-                              : l10n.t('change_movie'),
-                        ),
+                      IconButton(
+                        tooltip: l10n.t('close'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _selectedMedia = null),
+                        icon: const Icon(Icons.close, size: 18),
                       ),
                     ],
                   ),
@@ -1867,17 +1493,19 @@ class _SearchScreenState extends State<SearchScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (item.torrentUrl != null || item.infoHash != null)
+                      if (item.magnetUrl != null ||
+                          item.torrentUrl != null ||
+                          item.infoHash != null)
                         FilledButton.icon(
-                          onPressed: isBlocked ? null : () => _openSandbox(item),
-                          icon: const Icon(Icons.verified_user_outlined, size: 18),
-                          label: Text(l10n.t('sandbox_btn')),
-                        ),
-                      if (item.magnetUrl != null)
-                        OutlinedButton.icon(
                           onPressed: isBlocked ? null : () => _sendToSeedr(item),
                           icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                           label: Text(l10n.t('send_to_seedr')),
+                        ),
+                      if (item.torrentUrl != null || item.infoHash != null)
+                        OutlinedButton.icon(
+                          onPressed: isBlocked ? null : () => _openSandbox(item),
+                          icon: const Icon(Icons.folder_open_outlined, size: 18),
+                          label: Text(l10n.t('torrent_content_btn')),
                         ),
                       OutlinedButton.icon(
                         onPressed: () => _openNfo(item),

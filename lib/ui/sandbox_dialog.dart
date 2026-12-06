@@ -37,6 +37,9 @@ class SandboxDialog extends StatefulWidget {
   /// Opens the native OS file picker (Windows / Linux / Android) to select a
   /// local `.torrent` file, scans it in the Sandbox, and lets the user send it
   /// to Seedr or export a sanitized copy.
+  /// Picks a local `.torrent` file and sends it straight to the currently active
+  /// Seedr account without an intermediate dialog (falling back to SandboxDialog
+  /// only if no Seedr account is connected or if a threat is detected).
   static Future<void> pickAndInspectLocalTorrent(
     BuildContext context, {
     required LocalStorageService storage,
@@ -68,7 +71,7 @@ class SandboxDialog extends StatefulWidget {
 
       final bytes = await file.readAsBytes();
       if (!context.mounted) return;
-      await _openLocalBytesDialog(
+      await _sendDirectlyOrOpenDialog(
         context,
         fileName: file.name,
         bytes: bytes,
@@ -88,7 +91,7 @@ class SandboxDialog extends StatefulWidget {
     }
   }
 
-  /// Opens Sandbox inspection directly from a local `.torrent` file path
+  /// Sends a local `.torrent` file path directly to the active Seedr account
   /// (e.g. passed via Windows/Linux "Open with Torrent To Seedr").
   static Future<void> inspectLocalFilePath(
     BuildContext context, {
@@ -117,7 +120,7 @@ class SandboxDialog extends StatefulWidget {
       final bytes = await f.readAsBytes();
       if (!context.mounted) return;
       final fileName = filePath.split(RegExp(r'[/\\]')).last;
-      await _openLocalBytesDialog(
+      await _sendDirectlyOrOpenDialog(
         context,
         fileName: fileName,
         bytes: bytes,
@@ -132,6 +135,87 @@ class SandboxDialog extends StatefulWidget {
           SnackBar(
             duration: const Duration(seconds: 2),
             content: Text(l10n.t('local_torrent_read_error', {'err': '$e'})),
+          ),
+        );
+    }
+  }
+
+  static Future<void> _sendDirectlyOrOpenDialog(
+    BuildContext context, {
+    required String fileName,
+    required Uint8List bytes,
+    required LocalStorageService storage,
+    VoidCallback? onSentToSeedr,
+    ValueChanged<String>? onSeedrTransferStarted,
+  }) async {
+    final active = storage.activeSeedrAccount;
+    if (active == null) {
+      await _openLocalBytesDialog(
+        context,
+        fileName: fileName,
+        bytes: bytes,
+        storage: storage,
+        onSentToSeedr: onSentToSeedr,
+        onSeedrTransferStarted: onSeedrTransferStarted,
+      );
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppL10n.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(l10n.t('sending_to_seedr', {'account': active.displayName})),
+        ),
+      );
+
+    try {
+      final res = await SandboxWorker.inspectLocalBytes(
+        bytes,
+        strictVideoOnly: false,
+        blockArchives: false,
+      );
+      if (!res.report.safeToDownload || res.sanitizedBytes == null) {
+        if (!context.mounted) return;
+        await _openLocalBytesDialog(
+          context,
+          fileName: fileName,
+          bytes: bytes,
+          storage: storage,
+          onSentToSeedr: onSentToSeedr,
+          onSeedrTransferStarted: onSeedrTransferStarted,
+        );
+        return;
+      }
+      final seedr = SeedrService(storage: storage);
+      final msg = await seedr.addTorrentBytes(
+        res.sanitizedBytes!,
+        fileName,
+        account: active,
+      );
+      onSeedrTransferStarted?.call(active.id);
+      onSentToSeedr?.call();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(l10n.t('sent_to_seedr', {
+              'account': active.displayName,
+              'msg': msg,
+            })),
+          ),
+        );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text('$e'),
           ),
         );
     }

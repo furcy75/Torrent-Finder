@@ -1,19 +1,19 @@
 <div align="center">
 
-<img src="assets/icon/app_icon.png" alt="Torrent To Seedr Logo" width="128" height="128" />
+<img src="assets/icon/app_icon.png" alt="Logo Torrent To Seedr" width="128" height="128" />
 
 # Torrent To Seedr
 
-**Moteur de recherche Torrent autonome (tout le catalogue) avec extracteur de sites personnalisés, bac à sable anti-virus et intégration Seedr.cc multi-comptes**
+**Téléchargez des torrents en toute sécurité sans jamais divulguer votre IP — Client Seedr.cc multi-comptes autonome & moteur de recherche sans publicité**
 
-*100 % autonome sur Android, Windows et Linux — Zéro serveur, zéro publicité, zéro navigateur piégé, interface en 30 langues.*
+*100 % autonome, gratuit et open-source sur Android, Windows et Linux — Zéro P2P local (IP protégée), multi-comptes Seedr simultanés, accès cloud depuis tous vos appareils, 30 langues, mise à jour automatique.*
 
 [🇬🇧 English](README.md) | **🇫🇷 Français** | [🇪🇸 Español](README.es.md) | [🇩🇪 Deutsch](README.de.md) | [🇳🇱 Nederlands](README.nl.md) | [🇮🇹 Italiano](README.it.md)
 
-[![Build & Release](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml/badge.svg)](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/furcy75/Torrent-Finder?color=22c55e&label=Version)](https://github.com/furcy75/Torrent-Finder/releases/latest)
-[![Téléchargements](https://img.shields.io/github/downloads/furcy75/Torrent-Finder/total?color=6366f1&label=T%C3%A9l%C3%A9chargements)](https://github.com/furcy75/Torrent-Finder/releases)
-[![Platforms](https://img.shields.io/badge/Plateformes-Android%20%7C%20Windows%20%7C%20Linux-38bdf8)](#téléchargement)
+[![Build & Release](https://github.com/furcy75/Torrent-To-Seedr/actions/workflows/build-release.yml/badge.svg)](https://github.com/furcy75/Torrent-To-Seedr/actions/workflows/build-release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/furcy75/Torrent-To-Seedr?color=22c55e&label=Version)](https://github.com/furcy75/Torrent-To-Seedr/releases/latest)
+[![Téléchargements](https://img.shields.io/github/downloads/furcy75/Torrent-To-Seedr/total?color=6366f1&label=T%C3%A9l%C3%A9chargements)](https://github.com/furcy75/Torrent-To-Seedr/releases)
+[![Plateformes](https://img.shields.io/badge/Plateformes-Android%20%7C%20Windows%20%7C%20Linux-38bdf8)](#téléchargement)
 [![GitHub Sponsors](https://img.shields.io/badge/Soutenir-GitHub%20Sponsors-db2777?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
 [![License: MIT](https://img.shields.io/badge/Licence-MIT-94a3b8.svg)](LICENSE)
 
@@ -21,51 +21,92 @@
 
 ---
 
-## 🎯 Pourquoi Torrent To Seedr ?
+## 🎯 Pourquoi Torrent To Seedr est idéal pour télécharger en toute sécurité ?
 
-Chercher un fichier `.torrent` sur le web expose habituellement à deux menaces majeures : les **pages web publicitaires piégées** (popups, faux boutons « Download », scripts malveillants) et les **faux torrents** contenant des exécutables déguisés (`Film.mkv.exe`, raccourcis `.lnk`, archives `.rar` piégées).
+Télécharger des torrents de façon classique expose à **trois risques majeurs** : votre **adresse IP personnelle est visible publiquement** sur le réseau P2P, les sites torrents regorgent de **publicités malveillantes et faux boutons**, et certains fichiers `.torrent` dissimulent des **virus** (`Film.mkv.exe`, raccourcis `.lnk`, usurpation d'extension RTLO).
 
-**Torrent To Seedr** élimine ces deux risques grâce à une architecture **100 % locale et autonome** :
+**Torrent To Seedr** élimine ces risques grâce à une architecture **cloud + bac à sable 100 % autonome** :
 
-- **Aucun serveur requis** : l'APK Android tourne en totale autonomie sur votre téléphone, tout comme l'application Windows et Linux.
-- **Aucune WebView / aucun navigateur** : les recherches s'effectuent exclusivement via des requêtes HTTP brutes (APIs JSON / RSS XML / métadonnées).
-- **Bac à sable intégré** : chaque `.torrent` est téléchargé en mémoire dans un **Isolate Dart séparé**, inspecté fichier par fichier, puis **reconstruit à neuf** sans métadonnées externes avant d'être enregistré ou envoyé vers Seedr.
-- **Interface multilingue (30 langues)** : changez instantanément parmi **30 langues** (English, Français, Español, Deutsch, Nederlands, Italiano, Português, Русский, Polski, Türkçe, Українська, Română, Čeština, Slovenčina, Magyar, Svenska, Norsk, Dansk, Suomi, Ελληνικά, Български, Hrvatski, Српски, العربية, עברית, 中文, 日本語, 한국어, हिन्दी, Bahasa Indonesia — dont le mode RTL) via le drapeau situé à côté des paramètres.
+| Critère | Client BitTorrent classique | **Torrent To Seedr** |
+| :--- | :--- | :--- |
+| **Confidentialité de votre IP** | Votre IP est exposée publiquement sur le réseau P2P | **IP jamais divulguée** — Seedr télécharge dans le cloud ; vous récupérez uniquement en **HTTPS chiffré** |
+| **Sites piégés & publicités** | Popups, redirections, traceurs, faux liens | **Zéro navigateur, zéro publicité** — requêtes HTTP pures (11 sources + flux RSS) |
+| **Faux torrents & virus** | Risque d'exécutables `.exe`, `.lnk`, `.bat`, RTLO | **Bac à sable anti-malware intégré** dans un Isolate isolé en mémoire |
+| **Espace & file d'attente** | Limité à votre disque local | **Plusieurs comptes Seedr en simultané**, choix du quota libre et **lancement auto de la file d'attente** |
+| **Consultation multi-supports** | Fichiers bloqués sur un seul PC | **Accès cloud depuis n'importe quel appareil** (Windows, Linux, Android, streaming VLC/mpv, HTTPS direct) |
+| **Coût & infrastructure** | VPN ou seedbox payante à configurer | **100 % gratuit, open-source et autonome** — aucun serveur à installer |
+
+---
+
+## 📸 Aperçu de l'application
+
+<p align="center">
+  <img src="docs/screenshots/screenshot_search.jpg" alt="Torrent To Seedr — Recherche sans publicité, filtres rapides et envoi direct vers Seedr" width="820" />
+  <br />
+  <em>Recherche multi-sources sans publicité avec filtres mémorisés, affiches, drapeaux de langues, envoi direct vers Seedr et inspection du contenu du torrent.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/screenshot_seedr_cloud.jpg" alt="Torrent To Seedr — Cloud Seedr multi-comptes, dossiers dépliables, aperçu vidéo VLC et file d'attente auto" width="820" />
+  <br />
+  <em>Gestionnaire Seedr multi-comptes : bascule en un clic, contenu des dossiers dépliable sous le répertoire, aperçu vidéo VLC/mpv, renommage et file d'attente automatique.</em>
+</p>
 
 ---
 
 ## 📦 Téléchargement
 
-Récupérez directement la dernière version prête à l'emploi depuis [**GitHub Releases**](https://github.com/furcy75/Torrent-Finder/releases/latest) :
+Téléchargez les binaires prêts à l'emploi depuis [**GitHub Releases**](https://github.com/furcy75/Torrent-To-Seedr/releases/latest) *(vérification et mise à jour automatique SHA-256 intégrées)* :
 
 | Plateforme | Fichier | Installation |
 | :--- | :--- | :--- |
-| **Android** *(autonome)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Android.apk) | Installer l'APK directement sur le téléphone |
-| **Windows** *(Installateur)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Double-clic (DLLs Visual C++ incluses, zéro prérequis) |
-| **Windows** *(Portable)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Décompresser et lancer `safetorrent.exe` |
-| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
-| **Linux** *(Portable)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Décompresser et lancer `./safetorrent` |
+| **Windows** *(Installateur — Auto-Update)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Double-clic (DLL Visual C++ incluses, mises à jour automatiques silencieuses) |
+| **Windows** *(Portable)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Décompresser et lancer `safetorrent.exe` |
+| **Android** *(APK autonome)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Android.apk) | Installer directement l'APK sur smartphone ou tablette |
+| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
+| **Linux** *(Portable)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Décompresser et exécuter `./safetorrent` |
 
 ---
 
-## ✨ Fonctionnalités principales
+## ✨ Fonctionnalités clés
 
-- **Recherche d'informations & Recherche Torrent séparées** : recherchez d'abord la fiche Film/Série (optionnel — AlloCiné, Wikidata, TVMaze, IMDb), cliquez sur un titre dans la langue souhaitée pour remplir le champ **Recherche Torrent**, puis modifiez librement votre requête avant de lancer la recherche.
-- **Filtres rapides mémorisés, tri par défaut, drapeaux & Visionneuse NFO** : choisissez votre **tri par défaut** dans ⚙️ Paramètres (`Seeders`, `Date ↓`, `Date ↑`, `Qualité`, `Taille`), tous vos filtres cliqués restent enregistrés automatiquement (`Seeders actifs`, `≥ 10 seeders`, `< 1 / 2 / 5 Go`, `4K / 1080p / 720p / 480p SD`, `HDTV / DVDRip / WEBRip / HDRip`, `H.264 / x265 / AV1`, `MULTI / FRENCH / VO / ENGLISH`, `Sans CAM/TS`), drapeaux vectoriels dans les résultats et NFO texte brut sécurisé.
-- **Vignettes visuelles sur les résultats & fichiers `.torrent` locaux** : affichage automatique d'une affiche / pochette cliquable sur les résultats pour vérifier au premier coup d'œil qu'il s'agit du bon titre, et bouton **Ouvrir `.torrent`** (ou *Ouvrir avec* sur PC) pour inspecter un fichier `.torrent` local dans le Bac à Sable et l'envoyer sur Seedr.
-- **Intégration Seedr.cc (Aperçu vidéo, Wishlist Seedr, multi-comptes)** : connexion par **Email & Mot de passe** (compatible **remplissage automatique Bitwarden sur Android**, seul le jeton OAuth est conservé localement), **aperçu vidéo en streaming direct** dans VLC / mpv / lecteur système (0 Mo supplémentaire), **gestion directe de la Wishlist Seedr** (lancer un téléchargement ou supprimer un élément), sélecteur manuel de compte avec **quota libre + indicateur de téléchargement en cours**, et **notification discrète de 2 s « Fichier téléchargé »**.
-- **11 sources intégrées (tout le catalogue) + Flux RSS par mot-clé** : Knaben, APIBay (NFO), TorrentCSV, YTS (multi-miroirs), EZTV, BitSearch, Nyaa, SubsPlease, SolidTorrents, LimeTorrents, Internet Archive — recherche complète sans restriction (films, séries, animés, musique, livres, logiciels, jeux…) avec **tri par date**, plus **📡 Flux RSS par mot-clé (`feed/?s={query_plus}`)** dans ⚙️ Paramètres avec **presets cliquables** et **test multi-formats en parallèle** (détection et validation en un clic de `/feed/?s={query_plus}`, `/?feed=rss2&s={query_plus}`, `/rss?q={query_plus}`, etc., extraction automatique des liens `magnet:` / `.torrent` dans le flux ou sur la fiche d'article, Import/Export JSON).
+### 🔒 Téléchargement sécurisé sans divulguer son IP
+- **Aucun P2P depuis votre connexion** : les serveurs cloud de Seedr.cc téléchargent le torrent à votre place. Votre adresse IP personnelle n'apparaît jamais sur le réseau BitTorrent.
+- **Envoi direct en un clic** : envoyez n'importe quel **lien Magnet** ou **fichier `.torrent`** directement vers Seedr sans étape intermédiaire — ou cliquez sur **Contenu du torrent** pour consulter la liste des fichiers avant téléchargement.
+- **Bac à sable anti-malware intégré** : analyse en mémoire isolée qui bloque les exécutables, scripts, flux NTFS ADS, noms réservés Windows, traversées de répertoires et usurpations RTLO.
+
+### ☁️ Multi-comptes Seedr.cc & file d'attente automatique
+- **Cumulez plusieurs comptes Seedr en même temps** : connectez plusieurs comptes (Email + mot de passe OAuth, mot de passe jamais enregistré, compatible Bitwarden Autofill sur Android) et choisissez le compte selon l'espace libre en direct.
+- **File d'attente intelligente (erreur 513 + Wishlist)** : si un compte est déjà occupé, le torrent est automatiquement placé en file d'attente Seedr et **se lance tout seul dès que le téléchargement précédent se termine**.
+- **Gestion complète de vos fichiers cloud** : dépliez les dossiers directement en dessous du répertoire au clic, lancez un **aperçu vidéo en streaming dans VLC / mpv / lecteur système** (0 Mo supplémentaire), téléchargez en HTTPS chiffré, copiez le lien direct, **renommez vos fichiers et dossiers sur Seedr**, ou ajoutez manuellement un Magnet / `.torrent` sur le compte affiché.
+
+### 🌍 Vos fichiers accessibles partout, sur tous vos supports
+- Comme tous vos fichiers sont hébergés sur le **cloud Seedr**, vous pouvez lancer un téléchargement depuis votre **smartphone Android**, le regarder en streaming sur votre **PC Windows ou Linux avec VLC**, ou le récupérer en HTTPS depuis une tablette ou une TV, à tout moment.
+
+### 🔎 11 sources intégrées + Flux RSS + 30 langues + Mise à jour auto
+- **11 sources intégrées sans pub** : Knaben, APIBay (avec NFO), TorrentCSV, YTS, EZTV, BitSearch, Nyaa, SubsPlease, SolidTorrents, LimeTorrents, Internet Archive.
+- **Flux RSS personnalisés par mot-clé** : détection en 2 étapes avec prévisualisation réelle des titres et sélection manuelle (HTTP pur, protection anti-SSRF, import/export JSON).
+- **Interface en 30 langues** (dont arabe et hébreu en mode RTL) avec drapeaux vectoriels natifs.
+- **Mise à jour automatique** : vérification au démarrage et dans les paramètres, avec installation silencieuse vérifiée par **SHA-256** sur Windows.
+
+---
+
+## ❓ Questions fréquentes (FAQ)
+
+**Comment Torrent To Seedr protège-t-il mon adresse IP sans VPN ?**
+L'application ne télécharge jamais en BitTorrent depuis votre appareil : c'est le cloud **Seedr.cc** qui télécharge le torrent sur ses serveurs. Vous récupérez ou lisez ensuite le fichier uniquement via un lien **HTTPS chiffré**, sans jamais exposer votre IP domestique.
+
+**Puis-je utiliser plusieurs comptes Seedr en même temps ?**
+Oui. Vous pouvez connecter plusieurs comptes Seedr simultanément dans la même interface, voir leur espace libre en temps réel et laisser la file d'attente automatique enchaîner vos téléchargements.
+
+**Sur quels appareils puis-je consulter mes fichiers ?**
+Sur tous vos supports : **Windows**, **Linux**, **Android** (via l'application ou VLC/mpv en streaming direct), ou depuis n'importe quel navigateur grâce aux liens HTTPS directs.
+
+**Le logiciel est-il gratuit et open-source ?**
+Oui, 100 % gratuit, open-source (licence MIT), sans publicité et sans suivi.
 
 ---
 
 ## 💖 Soutenir le projet
 
-**Torrent To Seedr** est gratuit, open-source et sans publicité. Vous pouvez soutenir son développement via [**GitHub Sponsors**](https://github.com/sponsors/furcy75).
-
-[![Sponsoriser sur GitHub](https://img.shields.io/badge/Faire%20un%20don-GitHub%20Sponsors-db2777?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
-
----
-
-## ⚖️ Avertissement légal & Licence
-
-Torrent To Seedr est un outil technique de recherche et d'assainissement de métadonnées BitTorrent (`.torrent`). L'application n'héberge aucun contenu protégé. Chaque utilisateur est seul responsable de l'usage qu'il en fait. Distribué sous licence **MIT** — voir [LICENSE](LICENSE).
+[![Soutenir sur GitHub](https://img.shields.io/badge/Faire%20un%20don-GitHub%20Sponsors-db2777?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)

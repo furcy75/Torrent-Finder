@@ -27,29 +27,30 @@ void main() {
     await tester.pumpWidget(TorrentToSeedrApp(storage: storage));
     await tester.pumpAndSettle();
 
-    // Launches cleanly in English with separated Info Lookup and Torrent Search sections
+    // Launches cleanly in English on dedicated Torrent Search tab
     expect(find.text('Torrent To Seedr'), findsOneWidget);
-    expect(find.text('Movie / TV Series Info Lookup (optional)'), findsOneWidget);
     expect(find.text('Torrent Search'), findsOneWidget);
-    expect(find.byKey(const Key('info_lookup_field')), findsOneWidget);
     expect(find.byKey(const Key('torrent_query_field')), findsOneWidget);
 
-    // Skipping info step copies typed title into the editable Torrent Search box
-    await tester.enterText(find.byKey(const Key('info_lookup_field')), 'Inception');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
-    await tester.pumpAndSettle();
+    // User can edit the Torrent Search box freely to add extra keywords
     final torrentField =
         tester.widget<TextField>(find.byKey(const Key('torrent_query_field')));
-    expect(torrentField.controller?.text, equals('Inception'));
-
-    // User can edit the Torrent Search box freely to add extra keywords
     await tester.enterText(
       find.byKey(const Key('torrent_query_field')),
       'Inception 2010 FRENCH 1080p',
     );
     await tester.pumpAndSettle();
     expect(torrentField.controller?.text, equals('Inception 2010 FRENCH 1080p'));
+
+    // Dedicated Movie / TV Series Info tab works cleanly
+    await tester.tap(find.text('Info'));
+    await tester.pumpAndSettle();
+    expect(find.text('Movie / TV Series Info Lookup (optional)'), findsOneWidget);
+    expect(find.byKey(const Key('info_lookup_field')), findsOneWidget);
+
+    // Switch back to Search tab
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
 
     // Switch live to French via the flag switcher next to Settings
     await tester.tap(find.byKey(const Key('language_switcher_btn')));

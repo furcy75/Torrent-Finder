@@ -56,7 +56,7 @@ class UpdateException implements Exception {
 class UpdateService {
   UpdateService({http.Client? client}) : _client = client ?? http.Client();
 
-  static const String repo = 'furcy75/Torrent-Finder';
+  static const String repo = 'furcy75/Torrent-To-Seedr';
   static const String _assetPrefix = 'https://github.com/$repo/releases/download/';
   static const int _maxDownloadBytes = 300 * 1024 * 1024;
   static const Duration _timeout = Duration(seconds: 15);

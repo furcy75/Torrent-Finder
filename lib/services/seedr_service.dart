@@ -292,6 +292,19 @@ class SeedrService {
     });
   }
 
+  static bool _isQueuedResponse(int statusCode, Map<String, dynamic> data) {
+    if (statusCode == 513) return true;
+    final code = data['code']?.toString().trim() ?? '';
+    if (code == '513') return true;
+    final resultStr = data['result']?.toString().toLowerCase() ?? '';
+    final errStr = data['error']?.toString().toLowerCase() ?? '';
+    return resultStr.contains('added_to_wishlist') ||
+        resultStr.contains('queue_full') ||
+        resultStr.contains('513') ||
+        errStr.contains('513') ||
+        errStr.contains('queue_full');
+  }
+
   Future<String> addMagnet(
     String magnetLink, {
     SeedrSession? account,
@@ -311,20 +324,19 @@ class SeedrService {
           )
           .timeout(_timeout);
       final data = _checkAuthAndParse(resp);
+      if (_isQueuedResponse(resp.statusCode, data)) {
+        return '⏳ Added to Seedr queue (513)';
+      }
       final result = data['result'];
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
         return data['title']?.toString() ?? 'OK';
-      }
-      final resultStr = result?.toString().toLowerCase() ?? '';
-      if (resultStr.contains('added_to_wishlist')) {
-        return '⭐ Added to Seedr Wishlist ($resultStr)';
       }
       final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Seedr error';
       throw SeedrApiException(_translateSeedrError(err));
     });
   }
 
-  /// Upload a sanitized `.torrent` file straight from the Sandbox to Seedr.
+  /// Upload a `.torrent` file directly to Seedr.
   Future<String> addTorrentBytes(
     Uint8List torrentBytes,
     String fileName, {
@@ -348,15 +360,72 @@ class SeedrService {
       final streamed = await req.send().timeout(_timeout);
       final resp = await http.Response.fromStream(streamed);
       final data = _checkAuthAndParse(resp);
+      if (_isQueuedResponse(resp.statusCode, data)) {
+        return '⏳ Added to Seedr queue (513)';
+      }
       final result = data['result'];
       if (result == true || result == 'true' || data['user_torrent_id'] != null) {
         return data['title']?.toString() ?? 'OK';
       }
-      final resultStr = result?.toString().toLowerCase() ?? '';
-      if (resultStr.contains('added_to_wishlist')) {
-        return '⭐ Added to Seedr Wishlist ($resultStr)';
-      }
       final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Seedr error';
+      throw SeedrApiException(_translateSeedrError(err));
+    });
+  }
+
+  /// Renames a file stored in Seedr.
+  Future<void> renameFile(
+    String folderFileId,
+    String newName, {
+    SeedrSession? account,
+  }) async {
+    final clean = newName.trim();
+    if (clean.isEmpty) return;
+    final target = _requireAccount(account);
+    await _withAutoRefresh(target, (token, _) async {
+      final uri = buildResourceUri(accessToken: token, func: 'rename');
+      final resp = await http
+          .post(
+            uri,
+            headers: _headers,
+            body: {
+              'file_id': folderFileId,
+              'rename_to': clean,
+            },
+          )
+          .timeout(_timeout);
+      final data = _checkAuthAndParse(resp);
+      final res = data['result'];
+      if (res == true || res == 'true') return;
+      final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Rename failed';
+      throw SeedrApiException(_translateSeedrError(err));
+    });
+  }
+
+  /// Renames a folder stored in Seedr.
+  Future<void> renameFolder(
+    String folderId,
+    String newName, {
+    SeedrSession? account,
+  }) async {
+    final clean = newName.trim();
+    if (clean.isEmpty) return;
+    final target = _requireAccount(account);
+    await _withAutoRefresh(target, (token, _) async {
+      final uri = buildResourceUri(accessToken: token, func: 'rename');
+      final resp = await http
+          .post(
+            uri,
+            headers: _headers,
+            body: {
+              'folder_id': folderId,
+              'rename_to': clean,
+            },
+          )
+          .timeout(_timeout);
+      final data = _checkAuthAndParse(resp);
+      final res = data['result'];
+      if (res == true || res == 'true') return;
+      final err = data['error']?.toString() ?? data['result']?.toString() ?? 'Rename failed';
       throw SeedrApiException(_translateSeedrError(err));
     });
   }
@@ -571,6 +640,9 @@ class SeedrService {
         'Seedr session expired — please sign in again.',
         authExpired: true,
       );
+    }
+    if (resp.statusCode == 513) {
+      return data.isNotEmpty ? data : const {'code': 513, 'result': 'queue_full'};
     }
     if (resp.statusCode >= 400) {
       throw SeedrApiException(

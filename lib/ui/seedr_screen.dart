@@ -633,6 +633,62 @@ class _SeedrScreenState extends State<SeedrScreen> {
     }
   }
 
+  Future<void> _addManualTorrentToActive() async {
+    await SandboxDialog.pickAndInspectLocalTorrent(
+      context,
+      storage: widget.storage,
+      onSentToSeedr: () {
+        if (mounted) _loadFolder(folderId: _currentFolderId);
+      },
+      onSeedrTransferStarted: widget.onTransferStarted,
+    );
+  }
+
+  Future<void> _promptRenameSeedrItem({
+    required bool isFolder,
+    required String id,
+    required String currentName,
+  }) async {
+    final active = _seedr.activeAccount;
+    if (active == null) return;
+    final l10n = AppL10n.of(context);
+    final ctrl = TextEditingController(text: currentName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF111C33),
+        title: Text(l10n.t('rename_file_title')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.pop(ctx, ctrl.text.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.t('cancel'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(l10n.t('save')),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (newName == null || newName.isEmpty || newName == currentName) return;
+    try {
+      if (isFolder) {
+        await _seedr.renameFolder(id, newName, account: active);
+      } else {
+        await _seedr.renameFile(id, newName, account: active);
+      }
+      if (!mounted) return;
+      _showSnack(l10n.t('file_renamed_snack', {'name': newName}));
+      await _loadFolder(folderId: _currentFolderId);
+    } catch (e) {
+      _showSnack('$e');
+    }
+  }
+
   void _showSnack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -963,6 +1019,11 @@ class _SeedrScreenState extends State<SeedrScreen> {
                         icon: const Icon(Icons.add_link, size: 17),
                         label: Text(l10n.t('add_magnet')),
                       ),
+                      FilledButton.tonalIcon(
+                        onPressed: _addManualTorrentToActive,
+                        icon: const Icon(Icons.upload_file_outlined, size: 17),
+                        label: Text(l10n.t('open_local_torrent')),
+                      ),
                       OutlinedButton.icon(
                         onPressed: () => SandboxDialog.pickAndInspectLocalTorrent(
                           context,
@@ -1172,6 +1233,16 @@ class _SeedrScreenState extends State<SeedrScreen> {
                               onPressed: () => _previewFolderVideo(f),
                             ),
                           IconButton(
+                            tooltip: l10n.t('rename_file_btn'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _promptRenameSeedrItem(
+                              isFolder: true,
+                              id: f.id,
+                              currentName: f.name,
+                            ),
+                          ),
+                          IconButton(
                             tooltip: l10n.t('download_zip'),
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.folder_zip_outlined),
@@ -1371,6 +1442,30 @@ class _SeedrScreenState extends State<SeedrScreen> {
                 ],
               ),
             ),
+            IconButton(
+              tooltip: l10n.t('rename_file_btn'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.edit_outlined, size: 19),
+              onPressed: () => _promptRenameSeedrItem(
+                isFolder: false,
+                id: f.folderFileId,
+                currentName: f.name,
+              ),
+            ),
+            IconButton(
+              tooltip: l10n.t('delete'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 19,
+                color: Color(0xFFEF4444),
+              ),
+              onPressed: () => _confirmAndDelete(
+                type: 'file',
+                id: f.folderFileId,
+                label: f.name,
+              ),
+            ),
           ],
         ),
         SizedBox(height: compact ? 6 : 8),
@@ -1418,31 +1513,6 @@ class _SeedrScreenState extends State<SeedrScreen> {
               label: Text(
                 l10n.t('copy_direct_link'),
                 style: compact ? const TextStyle(fontSize: 12) : null,
-              ),
-            ),
-            TextButton.icon(
-              style: compact
-                  ? TextButton.styleFrom(
-                      padding: btnPadding,
-                      minimumSize: btnMinSize,
-                    )
-                  : null,
-              onPressed: () => _confirmAndDelete(
-                type: 'file',
-                id: f.folderFileId,
-                label: f.name,
-              ),
-              icon: Icon(
-                Icons.delete_outline,
-                size: compact ? 15 : 16,
-                color: const Color(0xFFEF4444),
-              ),
-              label: Text(
-                l10n.t('delete'),
-                style: TextStyle(
-                  color: const Color(0xFFEF4444),
-                  fontSize: compact ? 12 : null,
-                ),
               ),
             ),
           ],

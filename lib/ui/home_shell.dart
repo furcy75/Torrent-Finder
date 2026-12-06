@@ -7,6 +7,7 @@ import 'package:safetorrent/models/movie_suggestion.dart';
 import 'package:safetorrent/services/local_storage.dart';
 import 'package:safetorrent/services/seedr_service.dart';
 import 'package:safetorrent/services/update_service.dart';
+import 'package:safetorrent/ui/media_info_screen.dart';
 import 'package:safetorrent/ui/sandbox_dialog.dart';
 import 'package:safetorrent/ui/search_screen.dart';
 import 'package:safetorrent/ui/seedr_screen.dart';
@@ -20,10 +21,12 @@ class PendingSearchRequest {
   const PendingSearchRequest({
     required this.movie,
     this.watchlistId,
+    this.customQuery,
   });
 
   final MovieSuggestion movie;
   final String? watchlistId;
+  final String? customQuery;
 }
 
 class HomeShell extends StatefulWidget {
@@ -58,6 +61,7 @@ class _HomeShellState extends State<HomeShell> {
   final Map<String, int> _pendingNewTransferTicks = {};
   final Map<String, int> _baselineItemCountByAccount = {};
   final Set<String> _manuallyCancelledTransferIds = {};
+  final Set<String> _autoStartingWishlistAccounts = {};
   Timer? _completionPollTimer;
   bool _pollingCompletion = false;
 
@@ -145,7 +149,7 @@ class _HomeShellState extends State<HomeShell> {
   void _openSeedrTab({bool refresh = true}) {
     setState(() {
       if (refresh) _seedrRefreshSignal++;
-      _tabIndex = 2;
+      _tabIndex = 3;
     });
   }
 
@@ -166,14 +170,17 @@ class _HomeShellState extends State<HomeShell> {
     final completed = prevIds.where(
       (id) => !currentIds.contains(id) && !_manuallyCancelledTransferIds.contains(id),
     );
+    var finishedNow = false;
     if (completed.isNotEmpty) {
       _pendingNewTransferTicks.remove(accountId);
       _showDiscreetDownloadFinishedPopup();
+      finishedNow = true;
     } else if (_pendingNewTransferTicks.containsKey(accountId) && currentIds.isEmpty) {
       final baseline = _baselineItemCountByAccount[accountId];
       if (baseline != null && rootItemCount > baseline) {
         _pendingNewTransferTicks.remove(accountId);
         _showDiscreetDownloadFinishedPopup();
+        finishedNow = true;
       }
     }
 
@@ -184,7 +191,45 @@ class _HomeShellState extends State<HomeShell> {
       _activeTransfersByAccount[accountId] = Set<String>.from(currentIds);
       _pendingNewTransferTicks.remove(accountId);
     }
+    if (finishedNow && currentIds.isEmpty) {
+      _autoStartNextWishlistItem(accountId);
+    }
     _ensureCompletionPolling();
+  }
+
+  Future<void> _autoStartNextWishlistItem(String accountId) async {
+    if (!mounted || _autoStartingWishlistAccounts.contains(accountId)) return;
+    final acc = widget.storage.seedrAccountById(accountId);
+    if (acc == null) return;
+    _autoStartingWishlistAccounts.add(accountId);
+    try {
+      final seedr = SeedrService(storage: widget.storage);
+      final wishlist = await seedr.fetchWishlist(account: acc);
+      if (!mounted || wishlist.isEmpty) return;
+      final next = wishlist.first;
+      await seedr.startWishlistItem(next.id, account: acc);
+      if (!mounted) return;
+      _onSeedrTransferStarted(accountId);
+      setState(() => _seedrRefreshSignal++);
+      final l10n = AppL10n.of(context);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              l10n.t('seedr_wishlist_auto_started', {
+                'account': acc.displayName,
+                'title': next.title,
+              }),
+            ),
+          ),
+        );
+    } catch (_) {
+      // Ignore if quota is still full or wishlist item cannot be started yet
+    } finally {
+      _autoStartingWishlistAccounts.remove(accountId);
+    }
   }
 
   void _onSeedrTransferCancelled(String transferId) {
@@ -499,6 +544,13 @@ class _HomeShellState extends State<HomeShell> {
                   onOpenSeedr: () => _openSeedrTab(refresh: true),
                   onSeedrTransferStarted: _onSeedrTransferStarted,
                 ),
+                MediaInfoScreen(
+                  storage: widget.storage,
+                  onSearchTorrentQuery: (query, media) => _triggerSearch(
+                    PendingSearchRequest(movie: media, customQuery: query),
+                  ),
+                  onDataChanged: () => setState(() {}),
+                ),
                 WatchlistScreen(
                   storage: widget.storage,
                   onRerunSearch: _triggerSearch,
@@ -520,13 +572,17 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (idx) {
           setState(() {
             _tabIndex = idx;
-            if (idx == 2) _seedrRefreshSignal++;
+            if (idx == 3) _seedrRefreshSignal++;
           });
         },
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.search),
             label: l10n.t('tab_search'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.movie_filter_outlined),
+            label: l10n.t('tab_info'),
           ),
           NavigationDestination(
             icon: Badge(

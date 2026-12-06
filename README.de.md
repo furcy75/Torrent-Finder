@@ -10,9 +10,9 @@
 
 [🇬🇧 English](README.md) | [🇫🇷 Français](README.fr.md) | [🇪🇸 Español](README.es.md) | **🇩🇪 Deutsch** | [🇳🇱 Nederlands](README.nl.md) | [🇮🇹 Italiano](README.it.md)
 
-[![Build & Release](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml/badge.svg)](https://github.com/furcy75/Torrent-Finder/actions/workflows/build-release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/furcy75/Torrent-Finder?color=22c55e&label=Version)](https://github.com/furcy75/Torrent-Finder/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/furcy75/Torrent-Finder/total?color=6366f1&label=Downloads)](https://github.com/furcy75/Torrent-Finder/releases)
+[![Build & Release](https://github.com/furcy75/Torrent-To-Seedr/actions/workflows/build-release.yml/badge.svg)](https://github.com/furcy75/Torrent-To-Seedr/actions/workflows/build-release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/furcy75/Torrent-To-Seedr?color=22c55e&label=Version)](https://github.com/furcy75/Torrent-To-Seedr/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/furcy75/Torrent-To-Seedr/total?color=6366f1&label=Downloads)](https://github.com/furcy75/Torrent-To-Seedr/releases)
 [![Platforms](https://img.shields.io/badge/Plattformen-Android%20%7C%20Windows%20%7C%20Linux-38bdf8)](#download)
 [![GitHub Sponsors](https://img.shields.io/badge/Unterst%C3%BCtzen-GitHub%20Sponsors-db2777?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/furcy75)
 [![License: MIT](https://img.shields.io/badge/Lizenz-MIT-94a3b8.svg)](LICENSE)
@@ -32,17 +32,31 @@
 
 ---
 
+
+---
+
+## 📸 Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/screenshot_search.jpg" alt="Torrent To Seedr Search" width="820" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/screenshot_seedr_cloud.jpg" alt="Torrent To Seedr Cloud" width="820" />
+</p>
+
+---
+
 ## 📦 Download
 
-Laden Sie die aktuelle Version direkt über [**GitHub Releases**](https://github.com/furcy75/Torrent-Finder/releases/latest) herunter:
+Laden Sie die aktuelle Version direkt über [**GitHub Releases**](https://github.com/furcy75/Torrent-To-Seedr/releases/latest) herunter:
 
 | Plattform | Datei | Installation |
 | :--- | :--- | :--- |
-| **Android** *(autark)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Android.apk) | APK direkt auf dem Gerät installieren |
-| **Windows** *(Installer)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Doppelklick (Visual C++ DLLs enthalten) |
-| **Windows** *(Portabel)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Entpacken und `safetorrent.exe` starten |
-| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
-| **Linux** *(Portabel)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-Finder/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Entpacken und `./safetorrent` ausführen |
+| **Android** *(autark)* | [`TorrentToSeedr-Android.apk`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Android.apk) | APK direkt auf dem Gerät installieren |
+| **Windows** *(Installer)* | [`TorrentToSeedr-Windows-Setup.exe`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Windows-Setup.exe) | Doppelklick (Visual C++ DLLs enthalten) |
+| **Windows** *(Portabel)* | [`TorrentToSeedr-Windows-Portable.zip`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Windows-Portable.zip) | Entpacken und `safetorrent.exe` starten |
+| **Linux** *(Ubuntu / Debian / Mint)* | [`TorrentToSeedr-Linux-amd64.deb`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Linux-amd64.deb) | `sudo apt install ./TorrentToSeedr-Linux-amd64.deb` |
+| **Linux** *(Portabel)* | [`TorrentToSeedr-Linux-x64.tar.gz`](https://github.com/furcy75/Torrent-To-Seedr/releases/latest/download/TorrentToSeedr-Linux-x64.tar.gz) | Entpacken und `./safetorrent` ausführen |
 
 ---
 

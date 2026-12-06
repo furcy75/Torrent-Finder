@@ -30,13 +30,13 @@ void main() {
       'tag_name': 'v9.9.9',
       'draft': false,
       'prerelease': false,
-      'html_url': 'https://github.com/furcy75/Torrent-Finder/releases/tag/v9.9.9',
+      'html_url': 'https://github.com/furcy75/Torrent-To-Seedr/releases/tag/v9.9.9',
       'body': 'New release notes',
       'assets': [
         {
           'name': UpdateService.preferredAssetName() ?? 'TorrentToSeedr-Windows-Portable.zip',
           'browser_download_url':
-              'https://github.com/furcy75/Torrent-Finder/releases/download/v9.9.9/TorrentToSeedr-Windows-Portable.zip',
+              'https://github.com/furcy75/Torrent-To-Seedr/releases/download/v9.9.9/TorrentToSeedr-Windows-Portable.zip',
           'size': 123456,
           'digest':
               'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
