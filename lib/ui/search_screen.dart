@@ -750,7 +750,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       Text(
                         _selectedMedia == null
                             ? l10n.t('no_torrents_any')
-                            : (isSeries
+                            : (_selectedMedia!.mediaType == MediaType.series
                                 ? l10n.t('no_torrents_series')
                                 : l10n.t('no_torrents_movie')),
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),

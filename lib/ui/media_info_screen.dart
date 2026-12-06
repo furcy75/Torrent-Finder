@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:safetorrent/l10n/app_l10n.dart';
 import 'package:safetorrent/models/movie_suggestion.dart';
+import 'package:safetorrent/models/torrent_result.dart';
 import 'package:safetorrent/models/watchlist_item.dart';
 import 'package:safetorrent/services/allocine_service.dart';
 import 'package:safetorrent/services/local_storage.dart';
